@@ -1,30 +1,39 @@
 TARGET = trurl
 OBJS = trurl.o
-LDLIBS = -lcurl
-CFLAGS := $(CFLAGS) -W -Wall -pedantic -g
+LDLIBS = $$(curl-config --libs)
+CFLAGS = $$(curl-config --cflags) -W -Wall -pedantic -g
 MANUAL = trurl.1
 
 PREFIX ?= /usr/local
 BINDIR ?= $(DESTDIR)$(PREFIX)/bin
 MANDIR ?= $(DESTDIR)$(PREFIX)/share/man/man1
 
-INSTALL = install
+INSTALL ?= install
+PYTHON3 ?= python3
 
 $(TARGET): $(OBJS)
+	$(CC) $(OBJS) -o $(TARGET) $(LDLIBS) $(LDFLAGS)
 
 trurl.o:trurl.c version.h
 
+.PHONY: install
 install:
 	$(INSTALL) -d $(BINDIR)
 	$(INSTALL) -m 0755 $(TARGET) $(BINDIR)
 	$(INSTALL) -d $(MANDIR)
 	$(INSTALL) -m 0644 $(MANUAL) $(MANDIR)
 
+.PHONY: clean
 clean:
 	rm -f $(OBJS) $(TARGET)
 
-test:
-	@perl test.pl
+.PHONY: test
+test: $(TARGET)
+	@$(PYTHON3) test.py
 
+test-memory:
+	@$(PYTHON3) test.py --with-valgrind
+
+.PHONY: checksrc
 checksrc:
 	./checksrc.pl trurl.c version.h
