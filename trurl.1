@@ -2,11 +2,11 @@
 .\" man -l trurl.1
 .\" Written by Daniel Stenberg
 .\"
-.TH trurl 1 "April 3, 2023" "trurl" "trurl Manual"
+.TH trurl 1 "April 27, 2023" "trurl" "trurl Manual"
 .SH NAME
 trurl \- transpose URLs
 .SH SYNOPSIS
-.B trurl [options]
+.B trurl [options / URLs]
 .SH DESCRIPTION
 .B trurl
 parses, manipulates and outputs URLs and parts of URLs.
@@ -16,13 +16,23 @@ so, which includes a few "extensions". The URL support is limited to
 "hierarchical" URLs, the ones that use "://" separators after the scheme.
 
 Typically you pass in one or more URLs and decide what of that you want
-output. Posssibly modifying the URL as well.
+output. Possibly modifying the URL as well.
 
 trurl knows URLs and every URL consists of up to ten separate and independent
 "components". These components can be extracted, removed and updated with
 trurl and they are referred to by their respective names: scheme, user,
 password, options, host, port, path, query, fragment and zoneid.
 .SH "OPTIONS"
+Options start with one or two dashes. Many of the options require an additional
+value next to them.
+
+Any other argument is interpreted as a URL argument, and is treated as if it
+was following a \fI--url\fP option.
+
+The first argument that is exactly two dashes ("--"), marks the end of
+options; any argument after the end of options is interpreted as a URL
+argument even if it starts with a dash.
+
 .IP "-a, --append [component]=[data]"
 Append data to a component. This can only append data to the path and the
 query components.
@@ -40,13 +50,27 @@ encode such occurrences accordingly.
 
 According to RFC 3986, a space cannot legally be part of a URL. This option
 provides a best-effort to convert the provided string into a valid URL.
+.IP "--default-port"
+When set, trurl will use the scheme's default port number for URLs with a known
+scheme, and without an explicit port number.
+
+Note that trurl only knows default port numbers for URL schemes that are
+supported by libcurl.
+
+Since, by default, trurl removes default port numbers from URLs with a known
+scheme, this option is pretty much ignored unless one of \fI--get\fP,
+\fI--json\fP, and \fI--keep-port\fP is not also specified.
 .IP "-f, --url-file [file name]"
 Read URLs to work on from the given file. Use the file name "-" (a single
 minus) to tell trurl to read the URLs from stdin.
 
-Each line needs to be a single valid URL - but trurl will trim off any
-trailing spaces and tabs from the end of the line. The maximum URL length
-supported in a file like this is 4095 bytes.
+Each line needs to be a single valid URL. trurl will remove one carriage return
+character at the end of the line if present, trim off all the trailing space and
+tab characters, and skip all empty (after trimming) lines.
+
+The maximum line length supported in a file like this is 4094 bytes. Lines that
+exceed that length are skipped, and a warning is printed to stderr when they are
+encountered.
 .IP "-g, --get [format]"
 Output text and URL data according to the provided format string. Components
 from the URL can be output when specified as \fB{component}\fP or
@@ -57,8 +81,26 @@ command line.
 The following component names are available (case sensitive): url, scheme,
 user, password, options, host, port, path, query, fragment and zoneid.
 
+\fB{component}\fP will expand to nothing if the given component does
+not have a value.
+
 Components are shown URL decoded by default. If you instead write the
 component prefixed with a colon like "{:path}", it gets output URL encoded.
+
+You may also prefix components with \fBdefault:\fP and/or \fBpuny:\fP,
+in any order.
+
+If \fBdefault:\fP is specified, like "{default:url}" or
+"{default:port}", and the port is not explicitly specified in the URL,
+the scheme's default port will be output if it is known.
+
+If \fBpuny:\fP is specified, like "{puny:url}" or "{puny:host}", the
+"punycoded" version of the host name will be used in the ouptut.
+
+If \fI--default-port\fP is specified, all formats are expanded as if
+they used \fIdefault:\fP; and if \fI--punycode\fP is used, all formats
+are expanded as if they used \fIpuny:\fP. Also note that "{url}" is
+affected by the \fI--keep-port\fP option.
 
 Hosts provided as IPv6 numerical addresses will be provided within square
 brackets. Like "[fe80::20c:29ff:fe9c:409b]".
@@ -75,11 +117,6 @@ output.
 You can access specific keys in the query string and out all values using the
 format \fB{query-all:key}\fP. This looks for 'key' case sensitively and will
 output all values for that key space-separated.
-
-You can access the url and host components in their "punycoded" version, which
-is how International Domain Names are converted into plain ascii, by using the
-form \fB{puny:yrl}\fP and \fB{puny:host}\fP. If the host name is not using
-IDN, this option provides the regular ascii name.
 
 The "format" string supports the following backslash sequences:
 
@@ -101,11 +138,23 @@ Show the help output.
 .IP "--iterate [component]=[item1 item2 ...]"
 Set the component to multiple values and output the result once for each
 iteration. Several combined iterations are allowed to generate combinations,
-but only one \fI--iterate\fP option per component.
+but only one \fI--iterate\fP option per component. The listed items to iterate
+over should be separated by single spaces.
 .IP "--json"
 Outputs all set components of the URLs as JSON objects. All components of the
-URL that has data will get populated in the object using their component
-names.
+URL that have data will get populated in the parts object using their
+component names. See below for details on the format.
+.IP "--keep-port"
+By default, trurl removes default port numbers from URLs with a known scheme
+even if they are explictly specified in the input URL. This options, makes
+trurl not remove them.
+.IP "--no-guess-scheme"
+Disables libcurl's scheme guessing feature. URLs that do not contain a scheme
+will be treated as invalid URLs.
+.IP "--punycode"
+Uses the "punycoded" version of the host name, which is how International Domain
+Names are converted into plain ASCII. If the host name is not using IDN, the
+regular ASCII name is used.
 .IP "--query-separator [what]"
 Specify the single letter used for separating query pairs. The default is "&"
 but at least in the past sometimes semicolons ";" or even colons ":" have been
@@ -113,8 +162,9 @@ used for this purpose. If your URL uses something other than the default
 letter, setting the right one makes sure trurl can do its query operations
 properly.
 .IP "--redirect [URL]"
-Redirect the URL to this new location. It requires that you set the base url
-with \fB--url\fP
+Redirect the URL to this new location.
+The redirection is performed on the base URL, so, if no base URL is specified,
+no redirection will be performed.
 .IP "-s, --set [component][:]=[data]"
 Set this URL component. Setting blank string ("") will clear the component
 from the URL.
@@ -125,6 +175,10 @@ options, host, port, path, query, fragment and zoneid.
 If a simple "="-assignment is used, the data is URL encoded when applied. If
 ":=" is used, the data is assumed to already be URL encoded and will be stored
 as-is.
+
+If no URL or \fI--url-file\fP argument is provided, trurl will try to create
+a URL using the components provided by the \fI--set\fP options. If not enough
+components are specified, this will fail.
 .IP "--sort-query"
 The "variable=content" tuplets in the query component are sorted in a case
 insensitive alphabetical order. This helps making URLs identical that
@@ -132,7 +186,8 @@ otherwise only had their query pairs in different orders.
 .IP "--url [URL]"
 Set the input URL to work with. The URL may be provided without a scheme,
 which then typically is not actually a legal URL but trurl will try to figure
-out what is meant and guess what scheme to use.
+out what is meant and guess what scheme to use (unless \fI--no-guess-scheme\fP
+is used).
 
 Providing multiple URLs will make trurl act on all URLs in a serial fashion.
 
@@ -149,6 +204,69 @@ Show version information and exit.
 .IP "--verify"
 When a URL is provided, return error immediately if it does not parse as a
 valid URL. In normal cases, trurl can forgive a bad URL input.
+.SH "JSON output format"
+The \fI--json\fP option outputs a JSON array with one or more objects. One for
+each URL.
+
+Each URL JSON object contains a number of properties, a series of key/value
+pairs. The exact set depends on the given URL.
+.IP "url"
+This key exists in every object. It is the complete URL. Affected by
+\fI--default-port\fP, \fI--keep-port\fP, and \fI--punycode\fP.
+.IP "parts"
+This key exists in every object, and contains an object with a key for
+each of the settable URL components. If a component is missing, it means
+it is not present in the URL.
+.RS
+.TP
+.B "scheme"
+The URL scheme.
+.TP
+.B "user"
+The URL decoded user name.
+.TP
+.B "password"
+The URL decoded password.
+.TP
+.B "options"
+The URL decoded options. Note that only a few URL schemes support the
+"options" component.
+.TP
+.B "host"
+The URL decoded and normalized host name. It might be a UTF-8 name if an IDN
+name was used. It can also be a normalized IPv4 or IPv6 address. An IPv6 address
+always starts with a bracket (\fB[\fP) - and no other host names can contain
+such a symbol.
+.TP
+.B "port"
+The provided port number as a string. If the port number was not provided in the
+URL, but the scheme is a known one, and \fI--default-port\fP is in use, the
+default port for that scheme will be provided here.
+.TP
+.B "path"
+The URL decoded path. Including the leading slash.
+.TP
+.B "query"
+The URL decoded full query, excluding the question mark separator.
+.TP
+.B "fragment"
+The URL decoded fragment, excluding the pound sign separator.
+.TP
+.B "zoneid"
+The zone id, which can only be present in an IPv6 address. When this key is
+present, then \fBhost\fP is an IPv6 numerical address.
+.RE
+.IP "params"
+This key contains an array of query key/value objects. Each such pair is
+listed with "key" and "value" and their respective contents in the output.
+
+The key/values are extracted from the query where they are separated by
+ampersands (\fB&\fP) - or the user sets with \fB--query-separator\fP.
+
+The query pairs are listed in the order of appearance in a left-to-right
+order, but can be made alpha-sorted with \fB--sort-query\fP.
+
+It is only present if the URL has a query.
 .SH EXAMPLES
 .IP "Replace the host name of a URL"
 .nf
@@ -167,7 +285,6 @@ https://curl.se/we/here.html
 .fi
 .IP "Change port number"
 This also shows how trurl will remove dot-dot sequences
-
 .nf
 $ trurl --url https://curl.se/we/../are.html --set port=8080
 https://curl.se:8080/are.html
@@ -180,9 +297,8 @@ $ trurl --url https://curl.se/we/are.html --get '{path}'
 .IP "Extract the port from a URL"
 This gets the default port based on the scheme if the port is not set in the
 URL.
-
 .nf
-$ trurl --url https://curl.se/we/are.html --get '{port}'
+$ trurl --url https://curl.se/we/are.html --get '{default:port}'
 443
 .fi
 .IP "Append a path segment to a URL"
@@ -202,16 +318,27 @@ $ cat urllist.txt | trurl --url-file -
 .fi
 .IP "Output JSON"
 .nf
-$ trurl "https://fake.host/hello#frag" --set user=::moo:: --json
+$ trurl "https://fake.host/search?q=answers&user=me#frag" --json
 [
   {
-    "url": "https://%3a%3amoo%3a%3a@fake.host/hello#frag",
-    "scheme": "https",
-    "user": "::moo::",
-    "host": "fake.host",
-    "port": "443",
-    "path": "/hello",
-    "fragment": "frag"
+    "url": "https://fake.host/search?q=answers&user=me#frag",
+    "parts": [
+        "scheme": "https",
+        "host": "fake.host",
+        "path": "/search",
+        "query": "q=answers&user=me"
+        "fragment": "frag",
+    ],
+    "params": [
+      {
+        "key": "q",
+        "value": "answers"
+      },
+      {
+        "key": "user",
+        "value": "me"
+      }
+    ]
   }
 ]
 .fi
@@ -240,5 +367,15 @@ https://curl.se?page=5
 $ trurl "https://curl.se/this has space/index.html" --accept-space
 https://curl.se/this%20has%20space/index.html
 .fi
+.IP "Create multiple variations of a URL with different schemes"
+.nf
+$ trurl "https://curl.se/path/index.html" --iterate "scheme=http ftp sftp"
+http://curl.se/path/index.html
+ftp://curl.se/path/index.html
+sftp://curl.se/path/index.html
+.fi
 .SH WWW
 https://curl.se/trurl
+.SH "SEE ALSO"
+.BR curl_url_set (3)
+.BR curl_url_get (3)

@@ -305,6 +305,7 @@
     {
         "input": {
             "arguments": [
+                "--default-port",
                 "--url",
                 "https://curl.se/we/are.html",
                 "--get",
@@ -401,7 +402,7 @@
                 "{host}"
             ]
         },
-        "minruntime": "7.77.0",
+        "required": ["normalize-ipv4"],
         "expected": {
             "stdout": "10.0.0.1\n",
             "stderr": "",
@@ -417,7 +418,7 @@
                 "{host}"
             ]
         },
-        "minruntime": "7.81.0",
+        "required": ["zone-id"],
         "expected": {
             "stdout": "[fe80::20c:29ff:fe9c:409b]\n",
             "stderr": "",
@@ -490,7 +491,7 @@
                 "--url",
                 "https://curl.se/we/are.html",
                 "-g",
-                "{port}"
+                "{default:port}"
             ]
         },
         "expected": {
@@ -760,8 +761,7 @@
                 "gopher://localhost/ with space"
             ]
         },
-        "minruntime": "7.78.0",
-        "minbuildtime": "7.78.0",
+        "required": ["white-space"],
         "expected": {
             "stdout": "gopher://localhost/%20with%20space\n",
             "stderr": "",
@@ -776,8 +776,7 @@
                 "https://localhost/?with space"
             ]
         },
-        "minruntime": "7.78.0",
-        "minbuildtime": "7.78.0",
+        "required": ["white-space"],
         "expected": {
             "stdout": "https://localhost/?with+space\n",
             "stderr": "",
@@ -1053,7 +1052,7 @@
                 "[2001:0db8:0000:0000:0000:ff00:0042:8329]"
             ]
         },
-        "minruntime": "7.81.0",
+        "required": ["zone-id"],
         "expected": {
             "stdout": "http://[2001:db8::ff00:42:8329]/\n",
             "stderr": "",
@@ -1256,17 +1255,17 @@
     {
         "input": {
             "arguments": [
-                "localhost",
+                "hello@localhost",
                 "--iterate",
                 "host=one two",
                 "-g",
-                "{host} {port}"
+                "{host} {user}"
             ]
         },
         "expected": {
             "stderr": "",
             "returncode": 0,
-            "stdout": "one 80\ntwo 80\n"
+            "stdout": "one hello\ntwo hello\n"
         }
     },
     {
@@ -1282,11 +1281,12 @@
             "stdout": [
                 {
                     "url": "https://example.com/?utm=tra%20cker&address%20=home&here=now&thisthen",
-                    "scheme": "https",
-                    "host": "example.com",
-                    "port": "443",
-                    "path": "/",
-                    "query": "utm=tra cker&address =home&here=now&thisthen",
+                    "parts": {
+                        "scheme": "https",
+                        "host": "example.com",
+                        "path": "/",
+                        "query": "utm=tra%20cker&address%20=home&here=now&thisthen"
+                    },
                     "params": [
                         {
                             "key": "utm",
@@ -1322,14 +1322,16 @@
             "stdout": [
                 {
                     "url": "ftp://smith:secret@example.com:33/path?search=me#where",
-                    "scheme": "ftp",
-                    "host": "example.com",
-                    "port": "33",
-                    "path": "/path",
-                    "user": "smith",
-                    "password": "secret",
-                    "query": "search=me",
-                    "fragment": "where",
+                    "parts": {
+                        "scheme": "ftp",
+                        "user": "smith",
+                        "password": "secret",
+                        "host": "example.com",
+                        "port": "33",
+                        "path": "/path",
+                        "query": "search=me",
+                        "fragment": "where"
+                    },
                     "params": [
                         {
                             "key": "search",
@@ -1353,10 +1355,11 @@
             "stdout": [
                 {
                     "url": "http://example.com/",
-                    "scheme": "http",
-                    "host": "example.com",
-                    "port": "80",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "http",
+                        "host": "example.com",
+                        "path": "/"
+                    }
                 }
             ]
         }
@@ -1375,17 +1378,19 @@
             "stdout": [
                 {
                     "url": "http://example.com/",
-                    "scheme": "http",
-                    "host": "example.com",
-                    "port": "80",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "http",
+                        "host": "example.com",
+                        "path": "/"
+                    }
                 },
                 {
                     "url": "http://other.com/",
-                    "scheme": "http",
-                    "host": "other.com",
-                    "port": "80",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "http",
+                        "host": "other.com",
+                        "path": "/"
+                    }
                 }
             ]
         }
@@ -1405,17 +1410,19 @@
             "stdout": [
                 {
                     "url": "http://one/",
-                    "scheme": "http",
-                    "host": "one",
-                    "port": "80",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "http",
+                        "host": "one",
+                        "path": "/"
+                    }
                 },
                 {
                     "url": "http://two/",
-                    "scheme": "http",
-                    "host": "two",
-                    "port": "80",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "http",
+                        "host": "two",
+                        "path": "/"
+                    }
                 }
             ]
         }
@@ -1434,9 +1441,11 @@
             "stdout": [
                 {
                     "url": "irc://curl.se/",
-                    "scheme": "irc",
-                    "host": "curl.se",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "irc",
+                        "host": "curl.se",
+                        "path": "/"
+                    }
                 }
             ],
             "returncode": 0,
@@ -1471,10 +1480,11 @@
             "stdout": [
                 {
                     "url": "ftp://example.org/",
-                    "scheme": "ftp",
-                    "host": "example.org",
-                    "port": "21",
-                    "path": "/"
+                    "parts": {
+                        "scheme": "ftp",
+                        "host": "example.org",
+                        "path": "/"
+                    }
                 }
             ],
             "returncode": 9,
@@ -1519,11 +1529,12 @@
             "stdout": [
                 {
                     "url": "https://curl.se/",
-                    "scheme": "https",
-                    "host": "curl.se",
-                    "port": "443",
-                    "path": "/",
-                    "query": "",
+                    "parts": {
+                        "scheme": "https",
+                        "host": "curl.se",
+                        "path": "/",
+                        "query": ""
+                    },
                     "params": []
                 }
             ],
@@ -1544,11 +1555,12 @@
             "stdout": [
                 {
                     "url": "http://localhost/?bar=ar",
-                    "scheme": "http",
-                    "host": "localhost",
-                    "port": "80",
-                    "path": "/",
-                    "query": "bar=ar",
+                    "parts": {
+                        "scheme": "http",
+                        "host": "localhost",
+                        "path": "/",
+                        "query": "bar=ar"
+                    },
                     "params": [
                         {
                             "key": "bar",
@@ -1574,11 +1586,12 @@
             "stdout": [
                 {
                     "url": "https://example.com/?search=hello&testing",
-                    "scheme": "https",
-                    "host": "example.com",
-                    "port": "443",
-                    "path": "/",
-                    "query": "search=hello&testing",
+                    "parts": {
+                        "scheme": "https",
+                        "host": "example.com",
+                        "path": "/",
+                        "query": "search=hello&testing"
+                    },
                     "params": [
                         {
                             "key": "search",
@@ -1600,10 +1613,10 @@
             "arguments": [
                 "https://räksmörgås.se",
                 "-g",
-                "{puny:url}"
+                "{default:puny:url}"
             ]
         },
-        "minbuildtime": "7.88.0",
+        "required": ["punycode"],
         "expected": {
             "stderr": "",
             "returncode": 0,
@@ -1615,15 +1628,211 @@
             "arguments": [
                 "https://räksmörgås.se",
                 "-g",
+                "{puny:url}"
+            ]
+        },
+        "required": ["punycode"],
+        "expected": {
+            "stderr": "",
+            "returncode": 0,
+            "stdout": "https://xn--rksmrgs-5wao1o.se/\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "https://räksmörgås.se",
+                "-g",
                 "{puny:host}"
             ]
         },
-        "minbuildtime": "7.88.0",
+        "required": ["punycode"],
         "expected": {
             "stderr": "",
             "returncode": 0,
             "stdout": "xn--rksmrgs-5wao1o.se\n"
         }
-    }
-
+    },
+    {
+        "input": {
+            "arguments": [
+                "imaps://user:pasword;crazy@[ff00::1234%hello]:1234/path?a=b&c=d#fragment",
+                "--json"
             ]
+        },
+        "expected": {
+            "returncode": 0,
+            "stdout": [
+                {
+                    "url": "imaps://user:pasword;crazy@[ff00::1234%25hello]:1234/path?a=b&c=d#fragment",
+                    "parts": {
+                        "scheme": "imaps",
+                        "user": "user",
+                        "password": "pasword",
+                        "options": "crazy",
+                        "host": "[ff00::1234]",
+                        "port": "1234",
+                        "path": "/path",
+                        "query": "a=b&c=d",
+                        "fragment": "fragment",
+                        "zoneid": "hello"
+                    },
+                    "params": [
+                        {
+                            "key": "a",
+                            "value": "b"
+                        },
+                        {
+                            "key": "c",
+                            "value": "d"
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://example.com/",
+                "--get",
+                "port: {port}, default:port: {default:port}"
+            ]
+        },
+        "expected": {
+            "returncode": 0,
+            "stdout": "port: , default:port: 80\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://example.com:8080/",
+                "--get",
+                "port: {port}, default:port: {default:port}"
+            ]
+        },
+        "expected": {
+            "returncode": 0,
+            "stdout": "port: 8080, default:port: 8080\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "localhost",
+                "-s",
+                "host=foo",
+                "--iterate",
+                "host=bar baz"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "returncode": 11,
+            "stderr": "trurl error: duplicate --iterate and --set for component host\ntrurl error: Try trurl -h for help\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "emanuele6://curl.se/trurl",
+                "",
+                "https://example.org"
+            ]
+        },
+        "expected": {
+            "stdout": "emanuele6://curl.se/trurl\nhttps://example.org/\n",
+            "returncode": 0,
+            "stderr": "trurl note: No host part in the URL []\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--verify",
+                "--no-guess-scheme",
+                "hello"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "returncode": 9,
+            "stderr": "trurl error: Bad scheme [hello]\ntrurl error: Try trurl -h for help\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--verify",
+                "-f",
+                "testfiles/test0000.txt"
+            ]
+        },
+        "expected": {
+            "stdout": "http://example.org/\n",
+            "returncode": 0,
+            "stderr": "trurl note: skipping long line\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "-f",
+                "testfiles/test0001.txt"
+            ]
+        },
+        "expected": {
+            "stdout": "https://curl.se/\nhttps://docs.python.org/\ngit://github.com/curl/curl.git\nhttp://example.org/\nxyz://hello/?hi\n",
+            "returncode": 0,
+            "stderr": ""
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--no-guess-scheme",
+                "foo",
+                "hi",
+                "https://example.org",
+                "hey",
+                "git://curl.se"
+            ]
+        },
+        "expected": {
+            "stdout": "https://example.org/\ngit://curl.se/\n",
+            "returncode": 0,
+            "stderr": "trurl note: Bad scheme [foo]\ntrurl note: Bad scheme [hi]\ntrurl note: Bad scheme [hey]\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "-f",
+                "/dev/null",
+                "--json"
+            ]
+        },
+        "expected": {
+            "stdout": "[]\n",
+            "returncode": 0,
+            "stderr": ""
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--accept-space",
+                "-s",
+                "query:=x=10&x=2 3",
+                "localhost"
+            ]
+        },
+        "required": ["white-space"],
+        "expected": {
+            "stdout": "http://localhost/?x=10&x=2+3\n",
+            "returncode": 0,
+            "stderr": ""
+        }
+    }
+]
