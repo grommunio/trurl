@@ -1,5 +1,5 @@
 Source: trurl
-Section: utils
+Section: web
 Priority: optional
 Maintainer: Michael Ablassmeier <abi@debian.org>
 Uploaders: Carlos Henrique Lima Melara <charlesmelara@riseup.net>
