@@ -1,9 +1,7 @@
 #!/usr/bin/make -f
 
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export PREFIX=/usr
 
 %:
 	dh $@
-
-override_dh_auto_install:
-	dh_auto_install --destdir=debian/trurl -- PREFIX=/usr
