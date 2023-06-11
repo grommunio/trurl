@@ -4,11 +4,12 @@ Source: https://github.com/curl/trurl
 Upstream-Contact: https://github.com/curl/trurl/issues/new
 
 Files: *
-Copyright: 2023, Daniel Stenberg, <daniel@haxx.se>
+Copyright: 2023 Daniel Stenberg <daniel@haxx.se>
 License: curl
 
 Files: debian/*
-Copyright: 2023, Michael Ablassmeier <abi@debian.org>
+Copyright: 2023 Michael Ablassmeier <abi@debian.org>
+           2023 Carlos Henrique Lima Melara <charlesmelara@outlook.com>
 License: curl
 
 License: curl
