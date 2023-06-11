@@ -2,7 +2,7 @@
 .\" man -l trurl.1
 .\" Written by Daniel Stenberg
 .\"
-.TH trurl 1 "3 Apr 2023" "trurl 0.4" "trurl Manual"
+.TH trurl 1 "April 3, 2023" "trurl" "trurl Manual"
 .SH NAME
 trurl \- transpose URLs
 .SH SYNOPSIS
@@ -36,7 +36,7 @@ sign ('=') that one will be kept verbatim and both sides of the first
 occurrence will be URL encoded separately.
 .IP "--accept-space"
 When set, trurl will try to accept spaces as part of the URL and instead URL
-encode such occurances accordingly.
+encode such occurrences accordingly.
 
 According to RFC 3986, a space cannot legally be part of a URL. This option
 provides a best-effort to convert the provided string into a valid URL.
@@ -44,15 +44,18 @@ provides a best-effort to convert the provided string into a valid URL.
 Read URLs to work on from the given file. Use the file name "-" (a single
 minus) to tell trurl to read the URLs from stdin.
 
-Each line needs to be a single valid URL and the line needs to end with a
-newline. The maximum URL length supported in a file like this is 4095 bytes.
+Each line needs to be a single valid URL - but trurl will trim off any
+trailing spaces and tabs from the end of the line. The maximum URL length
+supported in a file like this is 4095 bytes.
 .IP "-g, --get [format]"
-Output URL data according to the provided format string. Components from the
-URL can be output when specified as \fB{component}\fP, with the name of the
-part show within curly braces. The following component names are available
-(case sensitive): {url}, {scheme}, {user}, {password}, {options}, {host},
-{port}, {path}, {query}, {fragment} and {zoneid}. All other text in the format
-string will be shown as-is.
+Output text and URL data according to the provided format string. Components
+from the URL can be output when specified as \fB{component}\fP or
+\fB[component]\fP, with the name of the part show within curly braces or
+brackets. You can not mix braces and brackets for this purpose in the same
+command line.
+
+The following component names are available (case sensitive): url, scheme,
+user, password, options, host, port, path, query, fragment and zoneid.
 
 Components are shown URL decoded by default. If you instead write the
 component prefixed with a colon like "{:path}", it gets output URL encoded.
@@ -64,9 +67,41 @@ Hosts provided as IPv4 numerical addresses will be "normalized" and provided
 as four dot-separated decimal numbers when output.
 
 You can access specific keys in the query string using the format
-\fB{query:key}\fP. Then the value of the first matching key will be output.
+\fB{query:key}\fP. Then the value of the first matching key will be output
+using a case sensitive match. When extracting a URL decoded query key that
+contains %00, such octet will be replaced with a single period '.' in the
+output.
+
+You can access specific keys in the query string and out all values using the
+format \fB{query-all:key}\fP. This looks for 'key' case sensitively and will
+output all values for that key space-separated.
+
+You can access the url and host components in their "punycoded" version, which
+is how International Domain Names are converted into plain ascii, by using the
+form \fB{puny:yrl}\fP and \fB{puny:host}\fP. If the host name is not using
+IDN, this option provides the regular ascii name.
+
+The "format" string supports the following backslash sequences:
+
+\&\\\\ - backslash
+
+\&\\t - tab
+
+\&\\n - newline
+
+\&\\r - carriage return
+
+\&\\{ - an open curly brace that does not start a variable
+
+\&\\[ - an open bracket that does not start a variable
+
+All other text in the format string will be shown as-is.
 .IP "-h, --help"
 Show the help output.
+.IP "--iterate [component]=[item1 item2 ...]"
+Set the component to multiple values and output the result once for each
+iteration. Several combined iterations are allowed to generate combinations,
+but only one \fI--iterate\fP option per component.
 .IP "--json"
 Outputs all set components of the URLs as JSON objects. All components of the
 URL that has data will get populated in the object using their component

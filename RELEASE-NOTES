@@ -1,28 +1,29 @@
-trurl 0.4
+trurl 0.6
 
 Changes since previous release
 
- * --get supports showing {query:key}
- * --json outputs query pairs under "params"
- * -a is an --append shortcut
- * add --query-separator
- * add --sort-query
- * install instructions for cygwin
+ o offer {puny:host} and {puny:url} for --get
+ o provide built-with libcurl version info for --version
+ o support for skipping tests
+ o test.py replaced test.pl
+ o test.py supports --with-valgrind
+ o tests.json: extended and updated
+ o URL-QUIRKS: specify if they are build-time or run-time requirements
 
 Bugfixes since previous release
 
- * build: compile with msvc again
- * components names are lower case and case sensitive
- * fixed the json output of UTF-8 sequences
- * flush stdout after handling every URL
- * mixing --json with --get is an error
- * more test cases
- * show error messsage when component setting fails
- * support "--" end-of-options argument
- * support for building with older libcurl versions
- * checksrc: check code style in CI job and with 'make checksrc'
+ o Makefile: fix build with GNU Make 3.x
+ o Makefile: make test target depend on trurl
+ o several new CI jobs
+ o test.py: don't crash if stdout is not valid JSON
+ o test: print failed tests more nicely.
+ o trurl: fix query splitting
+ o trurl: json: print comma only after printing the first valid component
+ o trurl: make sure to terminate the JSON array when aborting with --verify
+ o trurl: no url file/arguments implies --verify
+ o trurl: reparse the URL after modifying it to make sure it is still valid
 
 Contributors to this release:
 
-  Dan Fandrich, Daniel Stenberg, Emanuele Torre, Håvard Bønes,
-  Krishean Draconis Sajad F. Maghrebi
+  Daniel Stenberg, Emanuele Torre, Jacob Mealey, Krishean Draconis,
+  Ruoyu Zhong

@@ -29,6 +29,8 @@
 #include <curl/curl.h>
 #include <curl/mprintf.h>
 
+#include <locale.h> /* for setlocale() */
+
 #include "version.h"
 
 #ifdef _MSC_VER
@@ -48,6 +50,9 @@
 #else
 #define CURLU_ALLOW_SPACE 0
 #endif
+#if CURL_AT_LEAST_VERSION(7,88,0)
+#define SUPPORTS_PUNYCODE
+#endif
 
 #define OUTPUT_URL      0  /* default */
 #define OUTPUT_SCHEME   1
@@ -64,6 +69,8 @@
 #define NUM_COMPONENTS 11 /* including "url" */
 
 #define PROGNAME        "trurl"
+
+#define REPLACE_NULL_BYTE '.' /* for query:key extractions */
 
 struct var {
   const char *name;
@@ -99,6 +106,7 @@ static const struct var variables[] = {
 #define ERROR_TRIM   8 /* a --trim problem */
 #define ERROR_BADURL 9 /* if --verify is set and the URL cannot parse */
 #define ERROR_GET   10 /* bad --get syntax */
+#define ERROR_ITER  11 /* bad --iterate syntax */
 
 #ifndef SUPPORTS_URL_STRERROR
 /* provide a fake local mockup */
@@ -131,6 +139,16 @@ static void errorf(int exit_code, char *fmt, ...)
   exit(exit_code);
 }
 
+#define VERIFY(op, exit_code, ...) \
+  do { \
+    if(op->verify) { \
+      /* make sure to terminate the JSON array */ \
+      if(op->jsonout) \
+        fputs("\n]\n", stdout); \
+      errorf(exit_code, __VA_ARGS__); \
+    } else \
+      warnf(__VA_ARGS__); \
+  } while(0)
 
 static void help(void)
 {
@@ -141,6 +159,7 @@ static void help(void)
           "  -f, --url-file [file/-]      - read URLs from file or stdin\n"
           "  -g, --get [{component}s]     - output component(s)\n"
           "  -h, --help                   - this help\n"
+          "  --iterate [component]=[list] - create multiple URL outputs\n"
           "  --json                       - output URL as JSON\n"
           "  --query-separator [letter]   - if something else than '&'\n"
           "  --redirect [URL]             - redirect to this\n"
@@ -163,10 +182,18 @@ static void help(void)
 static void show_version(void)
 {
   curl_version_info_data *data = curl_version_info(CURLVERSION_NOW);
-  fprintf(stdout, "%s version %s libcurl/%s\n", PROGNAME, TRURL_VERSION_TXT,
-          data->version);
+  fprintf(stdout, "%s version %s libcurl/%s [built-with %s]\n",
+          PROGNAME, TRURL_VERSION_TXT, data->version, LIBCURL_VERSION);
   exit(0);
 }
+
+struct iterinfo {
+  CURLU *uh;
+  const char *part;
+  size_t plen;
+  char *ptr;
+  unsigned int varmask; /* sets 1 << [component] */
+};
 
 struct option {
   struct curl_slist *url_list;
@@ -174,6 +201,7 @@ struct option {
   struct curl_slist *append_query;
   struct curl_slist *set_list;
   struct curl_slist *trim_list;
+  struct curl_slist *iter_list;
   const char *redirect;
   const char *qsep;
   const char *format;
@@ -194,6 +222,12 @@ struct option {
 char *qpairs[MAX_QPAIRS]; /* encoded */
 char *qpairsdec[MAX_QPAIRS]; /* decoded */
 int nqpairs; /* how many is stored */
+
+static char *strurldecode(const char *url, int inlength, int *outlength)
+{
+  return curl_easy_unescape(NULL, inlength ? url : "", inlength,
+                            outlength);
+}
 
 static void urladd(struct option *o, const char *url)
 {
@@ -278,6 +312,15 @@ static void setadd(struct option *o,
     o->set_list = n;
 }
 
+static void iteradd(struct option *o,
+                    const char *iter) /* [component]=[data] */
+{
+  struct curl_slist *n;
+  n = curl_slist_append(o->iter_list, iter);
+  if(n)
+    o->iter_list = n;
+}
+
 static void trimadd(struct option *o,
                     const char *trim) /* [component]=[data] */
 {
@@ -331,6 +374,10 @@ static int getarg(struct option *op,
     setadd(op, arg);
     *usedarg = 1;
   }
+  else if(checkoptarg("--iterate", flag, arg)) {
+    iteradd(op, arg);
+    *usedarg = 1;
+  }
   else if(checkoptarg("--redirect", flag, arg)) {
     if(op->redirect)
       errorf(ERROR_FLAG, "only one --redirect is supported");
@@ -379,25 +426,35 @@ static int getarg(struct option *op,
   return 0;
 }
 
-static void showqkey(const char *key, size_t klen, bool urldecode)
+static void showqkey(const char *key, size_t klen, bool urldecode,
+                     bool showall)
 {
   int i;
+  bool shown = false;
+  char **qp = urldecode ? qpairsdec : qpairs;
+
   for(i = 0; i< nqpairs; i++) {
-    if(urldecode) {
-      if(!strncmp(key, qpairsdec[i], klen) &&
-         (qpairsdec[i][klen] == '=')) {
-        fputs(&qpairsdec[i][klen + 1], stdout);
+    if(!strncmp(key, qp[i], klen) &&
+       (qp[i][klen] == '=')) {
+      if(shown)
+        fputc(' ', stdout);
+      fputs(&qp[i][klen + 1], stdout);
+      if(!showall)
         break;
-      }
-    }
-    else {
-      if(!strncmp(key, qpairs[i], klen) &&
-         (qpairs[i][klen] == '=')) {
-        fputs(&qpairs[i][klen + 1], stdout);
-        break;
-      }
+      shown = true;
     }
   }
+}
+
+/* component to variable pointer */
+static const struct var *comp2var(const char *name, size_t vlen)
+{
+  int i;
+  for(i = 0; variables[i].name; i++)
+    if((strlen(variables[i].name) == vlen) &&
+       !strncmp(name, variables[i].name, vlen))
+      return &variables[i];
+  return NULL;
 }
 
 static void get(struct option *op, CURLU *uh)
@@ -405,12 +462,21 @@ static void get(struct option *op, CURLU *uh)
   FILE *stream = stdout;
   const char *ptr = op->format;
   bool done = false;
+  char startbyte = 0;
+  char endbyte = 0;
 
   while(ptr && *ptr && !done) {
-    if('{' == *ptr) {
-      if('{' == ptr[1]) {
+    if(!startbyte && (('{' == *ptr) || ('[' == *ptr))) {
+      startbyte = *ptr;
+      if('{' == *ptr)
+        endbyte = '}';
+      else
+        endbyte = ']';
+    }
+    if(startbyte == *ptr) {
+      if(startbyte == ptr[1]) {
         /* an escaped {-letter */
-        fputc('{', stream);
+        fputc(startbyte, stream);
         ptr += 2;
       }
       else {
@@ -418,12 +484,14 @@ static void get(struct option *op, CURLU *uh)
         char *end;
         char *cl;
         size_t vlen;
-        int i;
         bool urldecode = true;
-        end = strchr(ptr, '}');
+        bool punycode = false;
+        bool handled = true;
+        end = strchr(ptr, endbyte);
         ptr++; /* pass the { */
         if(!end) {
           /* syntax error */
+          fputc(startbyte, stream);
           continue;
         }
         /* {path} {:path} */
@@ -432,47 +500,61 @@ static void get(struct option *op, CURLU *uh)
           ptr++;
         }
         vlen = end - ptr;
-        /* check for a colon within here */
+        /* check for the last colon within here */
         cl = memchr(ptr, ':', vlen);
         if(cl) {
           /* deduct the colon part */
-          if(!strncmp(ptr, "query:", 6))
-            showqkey(&ptr[6], end - cl - 1, urldecode);
+          if(!strncmp(ptr, "query-all:", 10))
+            showqkey(&ptr[10], end - cl - 1, urldecode, true);
+          else if(!strncmp(ptr, "query:", 6))
+            showqkey(&ptr[6], end - cl - 1, urldecode, false);
+          else if(!strncmp(ptr, "puny:", 5)) {
+            punycode = true;
+#ifndef SUPPORTS_PUNYCODE
+            warnf("Built without punycode support");
+#endif
+            ptr = cl + 1;
+            vlen = end - ptr;
+            handled = false;
+          }
           else
             errorf(ERROR_GET, "Bad --get syntax: %s", ptr);
         }
-        else {
-          for(i = 0; variables[i].name; i++) {
-            if((strlen(variables[i].name) == vlen) &&
-               !strncmp(ptr, variables[i].name, vlen)) {
-              char *nurl;
-              CURLUcode rc;
-              rc = curl_url_get(uh, variables[i].part, &nurl,
-                                CURLU_DEFAULT_PORT|
-                                CURLU_NO_DEFAULT_PORT|
-                                (urldecode?CURLU_URLDECODE:0));
-              switch(rc) {
-              case CURLUE_OK:
-                fprintf(stream, "%s", nurl);
-                curl_free(nurl);
-              case CURLUE_NO_SCHEME:
-              case CURLUE_NO_USER:
-              case CURLUE_NO_PASSWORD:
-              case CURLUE_NO_OPTIONS:
-              case CURLUE_NO_HOST:
-              case CURLUE_NO_PORT:
-              case CURLUE_NO_QUERY:
-              case CURLUE_NO_FRAGMENT:
-#ifdef SUPPORTS_ZONEID
-              case CURLUE_NO_ZONEID:
+        else
+          handled = false;
+        if(!handled) {
+          const struct var *v = comp2var(ptr, vlen);
+          if(v) {
+            char *nurl;
+            CURLUcode rc;
+            rc = curl_url_get(uh, v->part, &nurl,
+                              CURLU_DEFAULT_PORT|
+                              CURLU_NO_DEFAULT_PORT|
+#ifdef SUPPORTS_PUNYCODE
+                              (punycode?CURLU_PUNYCODE:0)|
 #endif
-                /* silently ignore */
-                break;
-              default:
-                fprintf(stderr, PROGNAME ": %s (%s)\n", curl_url_strerror(rc),
-                        variables[i].name);
-                break;
-              }
+                              (urldecode?CURLU_URLDECODE:0));
+            switch(rc) {
+            case CURLUE_OK:
+              fprintf(stream, "%s", nurl);
+              curl_free(nurl);
+            case CURLUE_NO_SCHEME:
+            case CURLUE_NO_USER:
+            case CURLUE_NO_PASSWORD:
+            case CURLUE_NO_OPTIONS:
+            case CURLUE_NO_HOST:
+            case CURLUE_NO_PORT:
+            case CURLUE_NO_QUERY:
+            case CURLUE_NO_FRAGMENT:
+#ifdef SUPPORTS_ZONEID
+            case CURLUE_NO_ZONEID:
+#endif
+              /* silently ignore */
+              break;
+            default:
+              fprintf(stderr, PROGNAME ": %s (%s)\n", curl_url_strerror(rc),
+                      v->name);
+              break;
             }
           }
         }
@@ -490,6 +572,15 @@ static void get(struct option *op, CURLU *uh)
       case 't':
         fputc('\t', stream);
         break;
+      case '\\':
+        fputc('\\', stream);
+        break;
+      case '{':
+        fputc('{', stream);
+        break;
+      case '[':
+        fputc('[', stream);
+        break;
       default:
         /* unknown, just output this */
         fputc(*ptr, stream);
@@ -506,47 +597,50 @@ static void get(struct option *op, CURLU *uh)
   fputc('\n', stream);
 }
 
+static const struct var *setone(CURLU *uh, const char *setline)
+{
+  char *ptr = strchr(setline, '=');
+  const struct var *v = NULL;
+  if(ptr && (ptr > setline)) {
+    size_t vlen = ptr - setline;
+    bool urlencode = true;
+    bool found = false;
+    if(ptr[-1] == ':') {
+      urlencode = false;
+      vlen--;
+    }
+    v = comp2var(setline, vlen);
+    if(v) {
+      CURLUcode rc;
+      rc = curl_url_set(uh, v->part, ptr[1] ? &ptr[1] : NULL,
+                        CURLU_NON_SUPPORT_SCHEME|
+                        (urlencode ? CURLU_URLENCODE : 0) );
+      if(rc)
+        warnf("Error setting %s: %s", v->name, curl_url_strerror(rc));
+      found = true;
+    }
+    if(!found)
+      errorf(ERROR_SET, "unknown component: %.*s", (int)vlen, setline);
+  }
+  else
+    errorf(ERROR_SET, "invalid --set syntax: %s", setline);
+  return v;
+}
+
 static void set(CURLU *uh,
                 struct option *o)
 {
   struct curl_slist *node;
-  bool varset[NUM_COMPONENTS];
-  memset(varset, 0, sizeof(varset));
+  unsigned int mask = 0;
   for(node =  o->set_list; node; node = node->next) {
+    const struct var *v;
     char *set = node->data;
-    int i;
-    char *ptr = strchr(set, '=');
-    if(ptr && (ptr > set)) {
-      size_t vlen = ptr-set;
-      bool urlencode = true;
-      bool found = false;
-      if(ptr[-1] == ':') {
-        urlencode = false;
-        vlen--;
-      }
-      for(i = 0; variables[i].name; i++) {
-        if((strlen(variables[i].name) == vlen) &&
-           !strncmp(set, variables[i].name, vlen)) {
-          CURLUcode rc;
-          if(varset[i])
-            errorf(ERROR_SET, "A component can only be set once per URL (%s)",
-                   variables[i].name);
-          rc = curl_url_set(uh, variables[i].part, ptr[1] ? &ptr[1] : NULL,
-                            CURLU_NON_SUPPORT_SCHEME|
-                            (urlencode ? CURLU_URLENCODE : 0) );
-          if(rc)
-            warnf("Error setting %s: %s", variables[i].name,
-                  curl_url_strerror(rc));
-          found = true;
-          varset[i] = true;
-          break;
-        }
-      }
-      if(!found)
-        errorf(ERROR_SET, "Set unknown component: %s", set);
+    v = setone(uh, set);
+    if(v) {
+      if(mask & (1 << v->part))
+        errorf(ERROR_SET, "duplicate --set for component %s", v->name);
+      mask |= (1 << v->part);
     }
-    else
-      errorf(ERROR_SET, "invalid --set syntax: %s", set);
   }
 }
 
@@ -554,12 +648,7 @@ static void jsonString(FILE *stream, const char *in, size_t len,
                        bool lowercase)
 {
   const unsigned char *i = (unsigned char *)in;
-  const char *in_end;
-
-  if(!len)
-    in_end = in + strlen(in);
-  else
-    in_end = &in[len];
+  const char *in_end = &in[len];
 
   fputc('\"', stream);
   for(; i < (unsigned char *)in_end; i++) {
@@ -604,6 +693,7 @@ static void jsonString(FILE *stream, const char *in, size_t len,
 static void json(struct option *o, CURLU *uh)
 {
   int i;
+  bool first = true;
   (void)o;
   printf("%s  {\n", o->urls?",\n":"");
   for(i = 0; variables[i].name; i++) {
@@ -612,25 +702,34 @@ static void json(struct option *o, CURLU *uh)
                                 (i?CURLU_DEFAULT_PORT:0)|
                                 CURLU_URLDECODE);
     if(!rc) {
-      if(i)
+      if(!first)
         fputs(",\n", stdout);
+      first = false;
       printf("    \"%s\": ", variables[i].name);
-      jsonString(stdout, nurl, 0, false);
+      jsonString(stdout, nurl, strlen(nurl), false);
+      curl_free(nurl);
     }
   }
+  first = true;
   if(nqpairs) {
     int i;
     fputs(",\n    \"params\": [\n", stdout);
     for(i = 0 ; i < nqpairs; i++) {
-      char *sep = strchr(qpairsdec[i], '=');
-      if(i)
+      const char *sep = strchr(qpairsdec[i], '=');
+      const char *value = sep ? sep + 1 : "";
+
+      /* don't print out empty/trimmed values */
+      if(!qpairsdec[i][0])
+          continue;
+      if(!first)
         fputs(",\n", stdout);
+      first = false;
       fputs("      {\n        \"key\": ", stdout);
       jsonString(stdout, qpairsdec[i],
                  sep ? (size_t)(sep - qpairsdec[i]) : strlen(qpairsdec[i]),
                  false);
       fputs(",\n        \"value\": ", stdout);
-      jsonString(stdout, sep ? sep + 1 : "", 0, false);
+      jsonString(stdout, value, strlen(value), false);
       fputs("\n      }", stdout);
     }
     fputs("\n    ]", stdout);
@@ -707,11 +806,19 @@ static char *memdupdec(char *source, size_t len)
   int leftlen = 0;
   int rightlen = 0;
 
-  left = curl_easy_unescape(NULL, source, sep ? (size_t)(sep - source) : len,
-                            &leftlen);
-  if(sep)
-    right = curl_easy_unescape(NULL, sep + 1, len - (sep - source) - 1,
-                               &rightlen);
+  left = strurldecode(source, sep ? (size_t)(sep - source) : len,
+                      &leftlen);
+  if(sep) {
+    char *p;
+    int plen;
+    right = strurldecode(sep + 1, len - (sep - source) - 1, &rightlen);
+
+    /* convert null bytes to periods */
+    for(plen = rightlen, p = right; plen; plen--, p++) {
+      if(!*p)
+        *p = REPLACE_NULL_BYTE;
+    }
+  }
 
   str = curl_maprintf("%.*s%s%.*s", leftlen, left,
                       right ? "=":"",
@@ -818,23 +925,30 @@ static void sortquery(struct option *o)
   }
 }
 
-static void singleurl(struct option *o,
-                      const char *url) /* might be NULL */
+static CURLUcode urlfromstring(struct option *o,
+                               CURLU *uh,
+                               const char *url)
 {
-    struct curl_slist *p;
-    CURLU *uh = curl_url();
+  return curl_url_set(uh, CURLUPART_URL, url,
+                      CURLU_GUESS_SCHEME|CURLU_NON_SUPPORT_SCHEME|
+                      (o->accept_space ?
+                       (CURLU_ALLOW_SPACE|CURLU_URLENCODE) : 0));
+}
+
+static void singleurl(struct option *o,
+                      const char *url, /* might be NULL */
+                      struct iterinfo *iinfo,
+                      struct curl_slist *iter)
+{
+  CURLU *uh = iinfo->uh;
+  if(!uh) {
+    uh = curl_url();
     if(!uh)
       errorf(ERROR_MEM, "out of memory");
     if(url) {
-      CURLUcode rc =
-        curl_url_set(uh, CURLUPART_URL, url,
-                     CURLU_GUESS_SCHEME|CURLU_NON_SUPPORT_SCHEME|
-                     (o->accept_space ?
-                      (CURLU_ALLOW_SPACE|CURLU_URLENCODE) : 0));
+      CURLUcode rc = urlfromstring(o, uh, url);
       if(rc) {
-        if(o->verify)
-          errorf(ERROR_BADURL, "%s [%s]", curl_url_strerror(rc), url);
-        warnf("%s [%s]", curl_url_strerror(rc), url);
+        VERIFY(o, ERROR_BADURL, "%s [%s]", curl_url_strerror(rc), url);
         return;
       }
       else {
@@ -843,8 +957,73 @@ static void singleurl(struct option *o,
                        CURLU_GUESS_SCHEME|CURLU_NON_SUPPORT_SCHEME);
       }
     }
+  }
+  do {
+    char iterbuf[1024];
+    struct curl_slist *p;
+    bool url_is_invalid = false;
     /* set everything */
     set(uh, o);
+
+    if(iter) {
+      /* "part=item1 item2 item2" */
+      const char *part;
+      size_t plen;
+      const char *w;
+      size_t wlen;
+      char *sep;
+      bool urlencode = true;
+      const struct var *v;
+
+      if(!iinfo->ptr) {
+        part = iter->data;
+        sep = strchr(part, '=');
+        if(!sep)
+          errorf(ERROR_ITER, "wrong iterate syntax");
+        plen = sep - part;
+        if(sep[-1] == ':') {
+          urlencode = false;
+          plen--;
+        }
+        w = sep + 1;
+        /* store for next lap */
+        iinfo->part = part;
+        iinfo->plen = plen;
+        v = comp2var(part, plen);
+        if(!v)
+          errorf(ERROR_ITER, "bad component for iterate");
+        if(iinfo->varmask & (1<<v->part))
+          errorf(ERROR_ITER, "duplicate component for iterate: %s", v->name);
+      }
+      else {
+        part = iinfo->part;
+        plen = iinfo->plen;
+        v = comp2var(part, plen);
+        w = iinfo->ptr;
+      }
+
+      sep = strchr(w, ' ');
+      if(sep) {
+        wlen = sep - w;
+        iinfo->ptr = sep + 1; /* next word is here */
+      }
+      else {
+        /* last word */
+        wlen = strlen(w);
+        iinfo->ptr = NULL;
+      }
+      curl_msnprintf(iterbuf, sizeof(iterbuf), "%.*s%s=%.*s", (int)plen, part,
+                     urlencode ? "" : ":",
+                     (int)wlen, w);
+      setone(uh, iterbuf);
+      if(iter && iter->next) {
+        struct iterinfo info;
+        memset(&info, 0, sizeof(info));
+        info.uh = uh;
+        info.varmask = iinfo->varmask | (1 << v->part);
+        singleurl(o, url, &info, iter->next);
+      }
+    }
 
     /* append path segments */
     for(p = o->append_path; p; p = p->next) {
@@ -856,7 +1035,7 @@ static void singleurl(struct option *o,
       curl_url_get(uh, CURLUPART_PATH, &opath, 0);
 
       /* does the existing path end with a slash, then don't
-         add one inbetween */
+         add one in between */
       olen = strlen(opath);
 
       /* append the new segment */
@@ -886,7 +1065,40 @@ static void singleurl(struct option *o,
     /* put the query back */
     qpair2query(uh, o);
 
-    if(o->jsonout)
+    /* make sure the URL is still valid */
+    if(!url || o->redirect || o->set_list || o->append_path) {
+      char *ourl = NULL;
+      CURLUcode rc = curl_url_get(uh, CURLUPART_URL, &ourl, 0);
+      if(rc) {
+        VERIFY(o, ERROR_URL, "not enough input for a URL");
+        url_is_invalid = true;
+      }
+      else {
+        rc = urlfromstring(o, uh, ourl);
+        if(rc) {
+          VERIFY(o, ERROR_BADURL, "%s [%s]", curl_url_strerror(rc),
+                 ourl);
+          url_is_invalid = true;
+        }
+        else {
+          char *nurl = NULL;
+          rc = curl_url_get(uh, CURLUPART_URL, &nurl, 0);
+          if(rc || strcmp(ourl, nurl)) {
+            VERIFY(o, ERROR_BADURL, "url became invalid");
+            url_is_invalid = true;
+          }
+          if(!rc)
+            curl_free(nurl);
+        }
+        curl_free(ourl);
+      }
+    }
+
+    if(iter && iter->next)
+      ;
+    else if(url_is_invalid)
+      ;
+    else if(o->jsonout)
       json(o, uh);
     else if(o->format) {
       /* custom output format */
@@ -899,9 +1111,6 @@ static void singleurl(struct option *o,
         printf("%s\n", nurl);
         curl_free(nurl);
       }
-      else {
-        errorf(ERROR_URL, "not enough input for a URL");
-      }
     }
 
     fflush(stdout);
@@ -909,6 +1118,9 @@ static void singleurl(struct option *o,
     freeqpairs();
 
     o->urls++;
+
+  } while(iinfo->ptr);
+  if(!iinfo->uh)
     curl_url_cleanup(uh);
 }
 
@@ -918,6 +1130,7 @@ int main(int argc, const char **argv)
   struct option o;
   struct curl_slist *node;
   memset(&o, 0, sizeof(o));
+  setlocale(LC_ALL, "");
   curl_global_init(CURL_GLOBAL_ALL);
 
   for(argc--, argv++; argc > 0; argc--, argv++) {
@@ -952,11 +1165,27 @@ int main(int argc, const char **argv)
         if(eol[-1] == '\r')
           /* CRLF detected */
           eol--;
-        *eol = 0; /* end of URL */
-        singleurl(&o, buffer);
       }
+      else if(feof(o.url))
+        /* end of file */
+        eol = strlen(buffer) + buffer;
       else {
-        /* no newline or no content, skip */
+        /* no newline but not end of file means that this line is truncated
+           and we are lost */
+        break;
+      }
+
+      /* trim trailing spaces and tabs */
+      while((eol > buffer) &&
+            ((eol[-1] == ' ') || eol[-1] == '\t'))
+        eol--;
+
+      if(eol > buffer) {
+        /* if there is actual content left to deal with */
+        struct iterinfo iinfo;
+        memset(&iinfo, 0, sizeof(iinfo));
+        *eol = 0; /* end of URL */
+        singleurl(&o, buffer, &iinfo, o.iter_list);
       }
     }
     if(o.urlopen)
@@ -968,11 +1197,17 @@ int main(int argc, const char **argv)
     do {
       if(node) {
         const char *url = node->data;
-        singleurl(&o, url);
+        struct iterinfo iinfo;
+        memset(&iinfo, 0, sizeof(iinfo));
+        singleurl(&o, url, &iinfo, o.iter_list);
         node = node->next;
       }
-      else
-        singleurl(&o, NULL);
+      else {
+        struct iterinfo iinfo;
+        memset(&iinfo, 0, sizeof(iinfo));
+        o.verify = true;
+        singleurl(&o, NULL, &iinfo, o.iter_list);
+      }
     } while(node);
   }
   if(o.jsonout)
@@ -980,6 +1215,7 @@ int main(int argc, const char **argv)
   /* we're done with libcurl, so clean it up */
   curl_slist_free_all(o.url_list);
   curl_slist_free_all(o.set_list);
+  curl_slist_free_all(o.iter_list);
   curl_slist_free_all(o.trim_list);
   curl_slist_free_all(o.append_path);
   curl_slist_free_all(o.append_query);

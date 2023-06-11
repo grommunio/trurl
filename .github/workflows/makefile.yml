@@ -14,12 +14,15 @@ jobs:
       matrix:
         build:
         - name: default
-        - name: clang UBSAN
+          install_packages: valgrind
+          test: test-memory
+        - name: clang sanitizers
           install_packages: clang
+          test: test
           make_opts: >
             CC=clang
-            CFLAGS="-fsanitize=undefined,signed-integer-overflow -Wformat -Werror=format-security -Werror=array-bounds -g"
-            LDFLAGS="-fsanitize=undefined,signed-integer-overflow -g"
+            CFLAGS="-fsanitize=address,undefined,signed-integer-overflow -Wformat -Werror=format-security -Werror=array-bounds -g"
+            LDFLAGS="-fsanitize=address,undefined,signed-integer-overflow -g"
 
     steps:
     - uses: actions/checkout@v3
@@ -39,7 +42,7 @@ jobs:
       run: ./trurl -v
 
     - name: test
-      run: make test
+      run: make ${{matrix.build.test}}
 
   build-cygwin:
     runs-on: windows-latest
@@ -50,7 +53,27 @@ jobs:
       - name: install cygwin
         uses: cygwin/cygwin-install-action@master
         with:
-          packages: curl, libcurl-devel, libcurl4, make, gcc-core
+          packages: curl, libcurl-devel, libcurl4, make, gcc-core, python39
+
+      - name: make
+        run: make
+
+      - name: sanity test
+        run: ./trurl -v
+
+      - name: test
+        run: make test
+
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip3 install -r requirements.txt
 
       - name: make
         run: make
