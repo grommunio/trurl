@@ -1,0 +1,2 @@
+Test-Command: ln -s /usr/bin/trurl trurl; python3 test.py
+Depends: @, python3
