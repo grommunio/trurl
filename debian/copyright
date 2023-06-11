@@ -1,6 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: trurl
 Source: https://github.com/curl/trurl
+Upstream-Contact: https://github.com/curl/trurl/issues/new
 
 Files: *
 Copyright: 2023, Daniel Stenberg, <daniel@haxx.se>
