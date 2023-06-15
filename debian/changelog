@@ -1,3 +1,25 @@
+trurl (0.7-2) UNRELEASED; urgency=medium
+
+  * Run wrap-and-sort.
+  * debian/control:
+      - Add Vcs fields to source stanza.
+      - Add myself as uploader.
+      - Move to web section of the archive.
+      - Remove python3-packaging from Build-Depends.
+      - Slight rephrase of long description.
+  * debian/copyright:
+      - Add Upstream-Contact field.
+      - Update packaging copyright section.
+  * debian/gbp.conf: add basic definitions.
+  * debian/rules:
+      - Export DEB_BUILD_MAINT_OPTIONS.
+      - Simplify rules exporting PREFIX.
+  * debian/salsa-ci.yml: use salsa-ci.
+  * debian/tests/control: add tests from upstream to autopkgtest.
+  * debian/watch: scan via github API.
+
+ -- Carlos Henrique Lima Melara <charlesmelara@riseup.net>  Sun, 11 Jun 2023 16:22:01 -0300
+
 trurl (0.7-1) unstable; urgency=medium
 
   * New upstream release.
