@@ -1,5 +1,6 @@
-trurl (0.7-2) UNRELEASED; urgency=medium
+trurl (0.8-1) UNRELEASED; urgency=medium
 
+  [ Carlos Henrique Lima Melara ]
   * Run wrap-and-sort.
   * debian/control:
       - Add Vcs fields to source stanza.
@@ -18,7 +19,10 @@ trurl (0.7-2) UNRELEASED; urgency=medium
   * debian/tests/control: add tests from upstream to autopkgtest.
   * debian/watch: scan via github API.
 
- -- Carlos Henrique Lima Melara <charlesmelara@riseup.net>  Sun, 11 Jun 2023 16:22:01 -0300
+  [ Michael Ablassmeier ]
+  * New upstream version 0.8
+
+ -- Michael Ablassmeier <abi@debian.org>  Sun, 18 Jun 2023 21:22:19 +0200
 
 trurl (0.7-1) unstable; urgency=medium
 
