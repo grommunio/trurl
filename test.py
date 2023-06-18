@@ -2,7 +2,6 @@
 
 import sys
 from os import getcwd, path
-import re
 import json
 import shlex
 from subprocess import PIPE, run
@@ -63,7 +62,7 @@ class TestCase:
         )
 
         if isinstance(self.expected["stdout"], list):
-            # if we dont expect string, parse to json
+            # if we don't expect string, parse to json
             try:
                 stdout = json.loads(output.stdout)
             except json.decoder.JSONDecodeError:
@@ -78,7 +77,8 @@ class TestCase:
         return True
 
     def test(self):
-        # return true only if stdout, stderr and errorcode is equal to the ones found in testfile
+        # return true only if stdout, stderr and errorcode
+        # are equal to the ones found in the testfile
         self.testPassed = all(
             testComponent(asdict(self.commandOutput)[k], exp)
             for k, exp in self.expected.items())
@@ -127,7 +127,7 @@ def main(argc, argv):
         baseCmd += ".exe"
     # check if the trurl executable exists
     if path.isfile(baseCmd):
-        # get the run-time and build-time libcurl versions
+        # get the version info for the feature list
         output = run(
             [baseCmd, "--version"],
             stdout=PIPE, stderr=PIPE,
