@@ -77,7 +77,7 @@
 #define REPLACE_NULL_BYTE '.' /* for query:key extractions */
 
 enum {
-  VARMODIFIER_URLDECODED = 1 << 1,
+  VARMODIFIER_URLENCODED = 1 << 1,
   VARMODIFIER_DEFAULT    = 1 << 2,
   VARMODIFIER_PUNY       = 1 << 3,
 };
@@ -182,6 +182,7 @@ static void help(void)
     "      --sort-query                 - alpha-sort the query pairs\n"
     "      --trim [component]=[what]    - trim component\n"
     "      --url [URL]                  - URL to work with\n"
+    "      --urlencode                  - URL encode components by default\n"
     "  -v, --version                    - show version\n"
     "      --verify                     - return error on (first) bad URL\n"
     " URL COMPONENTS:\n"
@@ -255,8 +256,8 @@ struct option {
   bool punycode;
   bool sort_query;
   bool no_guess_scheme;
+  bool urlencode;
   bool end_of_options;
-  unsigned char output;
 
   /* -- stats -- */
   unsigned int urls;
@@ -473,6 +474,8 @@ static int getarg(struct option *op,
     op->no_guess_scheme = true;
   else if(!strcmp("--sort-query", flag))
     op->sort_query = true;
+  else if(!strcmp("--urlencode", flag))
+    op->urlencode = true;
   else
     return 1;  /* unrecognized option */
   return 0;
@@ -523,8 +526,9 @@ static CURLUcode geturlpart(struct option *o, int modifiers, CURLU *uh,
                        CURLU_PUNYCODE : 0)|
 #endif
                       CURLU_NON_SUPPORT_SCHEME|
-                      ((modifiers & VARMODIFIER_URLDECODED) ?
-                       CURLU_URLDECODE : 0));
+                      (((modifiers & VARMODIFIER_URLENCODED) ||
+                        o->urlencode) ?
+                       0 :CURLU_URLDECODE));
 }
 
 static void showurl(FILE *stream, struct option *o, int modifiers,
@@ -569,6 +573,7 @@ static void get(struct option *op, CURLU *uh)
         char *cl;
         size_t vlen;
         bool isquery = false;
+        bool queryall = false;
         int mods = 0;
         end = strchr(ptr, endbyte);
         ptr++; /* pass the { */
@@ -580,7 +585,7 @@ static void get(struct option *op, CURLU *uh)
 
         /* {path} {:path} */
         if(*ptr == ':') {
-          mods |= VARMODIFIER_URLDECODED;
+          mods |= VARMODIFIER_URLENCODED;
           ptr++;
         }
         vlen = end - ptr;
@@ -597,29 +602,28 @@ static void get(struct option *op, CURLU *uh)
           else {
             /* {query: or {query-all: */
             if(!strncmp(ptr, "query-all:", cl - ptr + 1)) {
-              showqkey(stream, cl + 1, end - cl - 1,
-                       (mods & VARMODIFIER_URLDECODED) == 0, true);
-            }
-            else if(!strncmp(ptr, "query:", cl - ptr + 1)) {
               isquery = true;
-              showqkey(stream, cl + 1, end - cl - 1,
-                       (mods & VARMODIFIER_URLDECODED) == 0, false);
+              queryall = true;
             }
+            else if(!strncmp(ptr, "query:", cl - ptr + 1))
+              isquery = true;
             else {
               /* syntax error */
               vlen = 0;
               end[1] = '\0';
-              break;
             }
-            isquery = true;
+            break;
           }
 
           ptr = cl + 1;
           vlen = end - ptr;
         } while(true);
 
-        if(isquery)
-          ;
+        if(isquery) {
+          showqkey(stream, cl + 1, end - cl - 1,
+                   !op->urlencode && !(mods & VARMODIFIER_URLENCODED),
+                   queryall);
+        }
         else if(!vlen)
           errorf(ERROR_GET, "Bad --get syntax: %s", start);
         else if(!strncmp(ptr, "url", vlen))
@@ -728,8 +732,8 @@ static unsigned int set(CURLU *uh,
   unsigned int mask = 0;
   for(node =  o->set_list; node; node = node->next) {
     const struct var *v;
-    char *set = node->data;
-    v = setone(uh, set);
+    char *setline = node->data;
+    v = setone(uh, setline);
     if(v) {
       if(mask & (1 << v->part))
         errorf(ERROR_SET, "duplicate --set for component %s", v->name);
@@ -994,17 +998,15 @@ static void extractqpairs(CURLU *uh, struct option *o)
 static void qpair2query(CURLU *uh, struct option *o)
 {
   int i;
-  int rc;
   char *nq = NULL;
-  char *oldnq;
   for(i = 0; i<nqpairs; i++) {
-    oldnq = nq;
+    char *oldnq = nq;
     nq = curl_maprintf("%s%s%s", nq?nq:"",
                        (nq && *nq && *qpairs[i])? o->qsep: "", qpairs[i]);
     curl_free(oldnq);
   }
   if(nq) {
-    rc = curl_url_set(uh, CURLUPART_QUERY, nq, 0);
+    int rc = curl_url_set(uh, CURLUPART_QUERY, nq, 0);
     if(rc)
       warnf("internal problem");
   }
@@ -1067,7 +1069,6 @@ static void singleurl(struct option *o,
     }
   }
   do {
-    char iterbuf[1024];
     struct curl_slist *p;
     bool url_is_invalid = false;
     unsigned setmask = 0;
@@ -1076,6 +1077,7 @@ static void singleurl(struct option *o,
     setmask = set(uh, o);
 
     if(iter) {
+      char iterbuf[1024];
       /* "part=item1 item2 item2" */
       const char *part;
       size_t plen;
@@ -1129,7 +1131,7 @@ static void singleurl(struct option *o,
                      urlencode ? "" : ":",
                      (int)wlen, w);
       setone(uh, iterbuf);
-      if(iter && iter->next) {
+      if(iter->next) {
         struct iterinfo info;
         memset(&info, 0, sizeof(info));
         info.uh = uh;
