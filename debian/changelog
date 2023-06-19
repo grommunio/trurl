@@ -1,4 +1,4 @@
-trurl (0.8-1) UNRELEASED; urgency=medium
+trurl (0.8-1) unstable; urgency=medium
 
   [ Carlos Henrique Lima Melara ]
   * Run wrap-and-sort.
