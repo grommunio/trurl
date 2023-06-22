@@ -20,9 +20,9 @@ trurl (0.8-1) unstable; urgency=medium
   * debian/watch: scan via github API.
 
   [ Michael Ablassmeier ]
-  * New upstream version 0.8
+  * New upstream version 0.8.
 
- -- Michael Ablassmeier <abi@debian.org>  Sun, 18 Jun 2023 21:22:19 +0200
+ -- Carlos Henrique Lima Melara <charlesmelara@riseup.net>  Thu, 22 Jun 2023 09:59:32 -0300
 
 trurl (0.7-1) unstable; urgency=medium
 
