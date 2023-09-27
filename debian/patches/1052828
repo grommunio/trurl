@@ -1,12 +1,12 @@
 Description: Adjust testcase to work against libcurl 8.3.0
  As with more recent libcurl versions the tests may fail due
- to changes error message wording. Adjust the testcase to only
+ to changed error message wording. Adjust the testcase to only
  check for the presence of an error message, not the detailed
- wordin.
+ wording.
 Author: Michael Ablassmeier <abi@debian.org>
 
 ---
-Bug-Debian: https://bugs.debian.org/1052828 
+Bug-Debian: https://bugs.debian.org/1052828
 Forwarded: not-needed
 Last-Update: 2023-09-27
 
