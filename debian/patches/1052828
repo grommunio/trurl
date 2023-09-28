@@ -7,7 +7,7 @@ Author: Michael Ablassmeier <abi@debian.org>
 
 ---
 Bug-Debian: https://bugs.debian.org/1052828
-Forwarded: not-needed
+Forwarded: https://github.com/curl/trurl/pull/240
 Last-Update: 2023-09-27
 
 --- trurl-0.8.orig/tests.json
