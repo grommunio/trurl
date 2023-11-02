@@ -1,0 +1,22 @@
+Description: Fix curl version
+ Upstream released new version 0.9 without raising it correctly
+ in version.h. This has already been fixed upstream.
+ .
+Author: Michael Ablassmeier <abi@debian.org>
+
+---
+Origin: upstream, (https://github.com/curl/trurl/commit/eb54234256b3a123ff9f0d4dff37a59f8ec080f5)
+Forwarded: not-needed
+Reviewed-By: Michael Ablassmeier <abi@debian.org>
+Last-Update: 2023-11-02
+
+--- trurl-0.9.orig/version.h
++++ trurl-0.9/version.h
+@@ -24,6 +24,6 @@
+  *
+  ***************************************************************************/
+ 
+-#define TRURL_VERSION_TXT "0.8"
++#define TRURL_VERSION_TXT "0.9"
+ 
+ #endif
