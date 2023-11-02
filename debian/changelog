@@ -1,6 +1,9 @@
 trurl (0.9-1) unstable; urgency=medium
 
   * New upstream version 0.9
+  * debian/patches/versionfix: upstream forgot to raise version
+  prior to release: add patch so executable contains correct
+  version.
 
  -- Michael Ablassmeier <abi@debian.org>  Thu, 02 Nov 2023 12:16:49 +0100
 
