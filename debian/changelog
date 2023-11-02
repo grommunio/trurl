@@ -1,3 +1,9 @@
+trurl (0.9-1) UNRELEASED; urgency=medium
+
+  * New upstream version 0.9
+
+ -- Michael Ablassmeier <abi@debian.org>  Thu, 02 Nov 2023 12:16:49 +0100
+
 trurl (0.8-2) unstable; urgency=medium
 
   * Modify testcases to be compatible with libcurl 8.3.0 (Closes: #1052828)
