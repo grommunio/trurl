@@ -1,4 +1,4 @@
-Description: Fix curl version
+Description: Fix trurl version
  Upstream released new version 0.9 without raising it correctly
  in version.h. This has already been fixed upstream.
  .
