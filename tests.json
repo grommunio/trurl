@@ -260,13 +260,14 @@
     {
         "input": {
             "arguments": [
-                "https://curl.se:22/",
+                "imap://curl.se:22/",
                 "-s",
-                "port=443"
+                "port=143"
             ]
         },
+        "required": ["imap-options"],
         "expected": {
-            "stdout": "https://curl.se/\n",
+            "stdout": "imap://curl.se/\n",
             "stderr": "",
             "returncode": 0
         }
@@ -274,6 +275,22 @@
     {
         "input": {
             "arguments": [
+                "--keep-port",
+                "https://curl.se:22/",
+                "-s",
+                "port=443"
+            ]
+        },
+        "expected": {
+            "stdout": "https://curl.se:443/\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--keep-port",
                 "https://curl.se:22/",
                 "-s",
                 "port=443",
@@ -282,7 +299,7 @@
             ]
         },
         "expected": {
-            "stdout": "https://curl.se/\n",
+            "stdout": "https://curl.se:443/\n",
             "stderr": "",
             "returncode": 0
         }
@@ -307,13 +324,14 @@
             "arguments": [
                 "--default-port",
                 "--url",
-                "https://curl.se/we/are.html",
+                "imap://curl.se/we/are.html",
                 "--get",
                 "{port}"
             ]
         },
+        "required": ["imap-options"],
         "expected": {
-            "stdout": "443\n",
+            "stdout": "143\n",
             "stderr": "",
             "returncode": 0
         }
@@ -372,6 +390,7 @@
                 "{options}"
             ]
         },
+        "required": ["imap-options"],
         "expected": {
             "stdout": "crazy\n",
             "stderr": "",
@@ -489,13 +508,14 @@
         "input": {
             "arguments": [
                 "--url",
-                "https://curl.se/we/are.html",
+                "imap://curl.se/we/are.html",
                 "-g",
                 "{default:port}"
             ]
         },
+        "required": ["imap-options"],
         "expected": {
-            "stdout": "443\n",
+            "stdout": "143\n",
             "stderr": "",
             "returncode": 0
         }
@@ -846,11 +866,12 @@
     {
         "input": {
             "arguments": [
+                "--keep-port",
                 "https://hello:443/foo"
             ]
         },
         "expected": {
-            "stdout": "https://hello/foo\n",
+            "stdout": "https://hello:443/foo\n",
             "stderr": "",
             "returncode": 0
         }
@@ -858,11 +879,12 @@
     {
         "input": {
             "arguments": [
+                "--keep-port",
                 "ftp://hello:21/foo"
             ]
         },
         "expected": {
-            "stdout": "ftp://hello/foo\n",
+            "stdout": "ftp://hello:21/foo\n",
             "stderr": "",
             "returncode": 0
         }
@@ -884,13 +906,14 @@
     {
         "input": {
             "arguments": [
+                "--keep-port",
                 "ftp://hello:443/foo",
                 "-s",
                 "scheme=https"
             ]
         },
         "expected": {
-            "stdout": "https://hello/foo\n",
+            "stdout": "https://hello:443/foo\n",
             "stderr": "",
             "returncode": 0
         }
@@ -1191,6 +1214,7 @@
     {
         "input": {
             "arguments": [
+                "--keep-port",
                 "https://curl.se",
                 "--iterate",
                 "port=80 81 443"
@@ -1199,7 +1223,7 @@
         "expected": {
             "stderr": "",
             "returncode": 0,
-            "stdout": "https://curl.se:80/\nhttps://curl.se:81/\nhttps://curl.se/\n"
+            "stdout": "https://curl.se:80/\nhttps://curl.se:81/\nhttps://curl.se:443/\n"
         }
     },
     {
@@ -1656,17 +1680,18 @@
     {
         "input": {
             "arguments": [
-                "imaps://user:password;crazy@[ff00::1234%hello]:1234/path?a=b&c=d#fragment",
+                "imap://user:password;crazy@[ff00::1234%hello]:1234/path?a=b&c=d#fragment",
                 "--json"
             ]
         },
+        "required": ["imap-options"],
         "expected": {
             "returncode": 0,
             "stdout": [
                 {
-                    "url": "imaps://user:password;crazy@[ff00::1234%25hello]:1234/path?a=b&c=d#fragment",
+                    "url": "imap://user:password;crazy@[ff00::1234%25hello]:1234/path?a=b&c=d#fragment",
                     "parts": {
-                        "scheme": "imaps",
+                        "scheme": "imap",
                         "user": "user",
                         "password": "password",
                         "options": "crazy",
@@ -1694,14 +1719,15 @@
     {
         "input": {
             "arguments": [
-                "http://example.com/",
+                "imap://example.com/",
                 "--get",
                 "port: {port}, default:port: {default:port}"
             ]
         },
+        "required": ["imap-options"],
         "expected": {
             "returncode": 0,
-            "stdout": "port: , default:port: 80\n"
+            "stdout": "port: , default:port: 143\n"
         }
     },
     {
@@ -2014,7 +2040,7 @@
             "returncode": 0,
             "stderr": ""
         }
-    }, 
+    },
     {
         "input" : {
             "arguments": [
@@ -2040,7 +2066,7 @@
                         }
                     ]
                 }
-            ]        
+            ]
         }
     },
     {
@@ -2068,7 +2094,7 @@
                         }
                     ]
                 }
-            ]        
+            ]
         }
     },
     {
@@ -2096,7 +2122,7 @@
                         }
                     ]
                 }
-            ]        
+            ]
         }
     },
     {
@@ -2204,5 +2230,198 @@
             "stderr": true,
             "returncode": 9
         }
-    }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://test.org/?key=val",
+                "--replace",
+                "key=foo"
+            ]
+        },
+        "expected": {
+            "stdout": "http://test.org/?key=foo\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://test.org/?that=thing&key=val",
+                "--replace",
+                "key=foo"
+            ]
+        },
+        "expected": {
+            "stdout": "http://test.org/?that=thing&key=foo\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://test.org/?that=thing&key",
+                "--replace",
+                "key=foo"
+            ]
+        },
+        "expected": {
+            "stdout": "http://test.org/?that=thing&key=foo\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://test.org/?that=thing&key=foo",
+                "--replace",
+                "key"
+            ]
+        },
+        "expected": {
+            "stdout": "http://test.org/?that=thing&key\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "https://example.com?a=123&b=321&b=987",
+                "--replace",
+                "b=foo"
+            ]
+        },
+        "expected": {
+            "stdout": "https://example.com/?a=123&b=foo\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "example.org/?quest=best",
+                "--replace",
+                "quest=%00",
+                "--json"
+            ]
+        },
+        "expected": {
+			"stdout": [{
+				"url": "http://example.org/?quest=%00",
+				"parts": {
+					"scheme": "http",
+					"host": "example.org",
+					"path": "/"
+				},
+				"params": [
+					{
+						"key": "quest",
+						"value": "\u0000"
+					}
+				]
+			}],
+			"stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "example.com",
+                "--replace"
+            ]
+        }, 
+        "expected": {
+            "stderr": "trurl error: No data passed to replace component\ntrurl error: Try trurl -h for help\n",
+            "stdout":"",
+            "returncode": 12
+        }
+    },
+    {
+    "input": {
+            "arguments": [
+                "http://test.org/?that=thing",
+                "--force-replace",
+                "key=foo"
+            ]
+        },
+        "expected": {
+            "stdout": "http://test.org/?that=thing&key=foo\n",
+            "stderr": "trurl note: key 'key' not in url, appending to query\n",
+            "returncode": 0
+        }
+  },
+  {
+      "input": {
+          "arguments": [
+              "0?00%000000000000000000000=0000000000"
+          ]
+      },
+      "expected": {
+          "stdout": "http://0.0.0.0/?00%000000000000000000000=0000000000\n",
+          "stderr": "",
+          "returncode": 0
+      }
+  },
+  {
+      "input": {
+          "arguments": [
+              "--json",
+              "0?0%000000000000000000000000000000000"
+          ]
+      },
+      "expected": {
+          "returncode": 0,
+          "stderr": "",
+          "stdout": [
+              {
+                  "url": "http://0.0.0.0/?0%000000000000000000000000000000000",
+                  "parts": {
+                      "scheme": "http",
+                      "host": "0.0.0.0",
+                      "path": "/"
+                  },
+                  "params": [
+                      {
+                          "key": "0\u00000000000000000000000000000000000",
+                          "value": ""
+                      }
+                  ]
+              }
+          ]
+      }
+  },
+  {
+      "input": {
+          "arguments": [
+              "--json",
+              "0?0%000000000000000000000000000000000=000%0000000000"
+          ]
+      },
+      "expected": {
+          "returncode": 0,
+          "stderr": "",
+          "stdout": [
+              {
+                  "url": "http://0.0.0.0/?0%000000000000000000000000000000000=000%0000000000",
+                  "parts": {
+                      "scheme": "http",
+                      "host": "0.0.0.0",
+                      "path": "/"
+                  },
+                  "params": [
+                      {
+                          "key": "0\u00000000000000000000000000000000000",
+                          "value": "000\u000000000000"
+                      }
+                  ]
+              }
+          ]
+      }
+  }
 ]
