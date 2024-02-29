@@ -7,9 +7,13 @@ Files: *
 Copyright: 2023 Daniel Stenberg <daniel@haxx.se>
 License: curl
 
+Files: .github/workflows/curl-for-win.yml
+Copyright: Viktor Szakats
+License: curl
+
 Files: debian/*
-Copyright: 2023 Michael Ablassmeier <abi@debian.org>
-           2023 Carlos Henrique Lima Melara <charlesmelara@outlook.com>
+Copyright: 2023-2024 Michael Ablassmeier <abi@debian.org>
+           2023-2024 Carlos Henrique Lima Melara <charlesmelara@riseup.net>
 License: curl
 
 License: curl
