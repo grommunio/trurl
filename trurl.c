@@ -488,13 +488,26 @@ static void replaceadd(struct option *o,
   if(n)
     o->replace_list = n;
 }
-static bool checkoptarg(struct option *o, const char *str,
+
+static bool longarg(const char *flag, const char *check)
+{
+  /* the given flag might end with an equals sign */
+  size_t len = strlen(flag);
+  return (!strcmp(flag, check) ||
+          (!strncmp(flag, check, len) && check[len] == '='));
+}
+
+static bool checkoptarg(struct option *o, const char *flag,
                         const char *given,
                         const char *arg)
 {
-  if(!strcmp(str, given)) {
+  bool shortopt = false;
+  if((flag[0] == '-') && (flag[1] != '-'))
+    shortopt = true;
+  if((!shortopt && longarg(flag, given)) ||
+     (!strncmp(flag, given, 2) && shortopt)) {
     if(!arg)
-      errorf(o, ERROR_ARG, "Missing argument for %s", str);
+      errorf(o, ERROR_ARG, "Missing argument for %s", flag);
     return true;
   }
   return false;
@@ -505,7 +518,20 @@ static int getarg(struct option *o,
                   const char *arg,
                   bool *usedarg)
 {
+  bool gap = true;
   *usedarg = false;
+
+  if((flag[0] == '-') && (flag[1] != '-') && flag[2]) {
+    arg = (char *)&flag[2];
+    gap = false;
+  }
+  else if((flag[0] == '-') && (flag[1] == '-')) {
+    char *equals = strchr(&flag[2], '=');
+    if(equals) {
+      arg = (char *)&equals[1];
+      gap = false;
+    }
+  }
 
   if(!strcmp("--", flag))
     o->end_of_options = true;
@@ -515,32 +541,32 @@ static int getarg(struct option *o,
     help();
   else if(checkoptarg(o, "--url", flag, arg)) {
     urladd(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "-f", flag, arg) ||
           checkoptarg(o, "--url-file", flag, arg)) {
     urlfile(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "-a", flag, arg) ||
           checkoptarg(o, "--append", flag, arg)) {
     appendadd(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "-s", flag, arg) ||
           checkoptarg(o, "--set", flag, arg)) {
     setadd(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "--iterate", flag, arg)) {
     iteradd(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "--redirect", flag, arg)) {
     if(o->redirect)
       errorf(o, ERROR_FLAG, "only one --redirect is supported");
     o->redirect = arg;
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "--query-separator", flag, arg)) {
     if(o->qsep)
@@ -549,11 +575,11 @@ static int getarg(struct option *o,
       errorf(o, ERROR_FLAG,
                    "only single-letter query separators are supported");
     o->qsep = arg;
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "--trim", flag, arg)) {
     trimadd(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(checkoptarg(o, "-g", flag, arg) ||
           checkoptarg(o, "--get", flag, arg)) {
@@ -561,13 +587,13 @@ static int getarg(struct option *o,
       errorf(o, ERROR_FLAG, "only one --get is supported");
     if(o->jsonout)
       errorf(o, ERROR_FLAG,
-                   "--get is mututally exclusive with --json");
+                   "--get is mutually exclusive with --json");
     o->format = arg;
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(!strcmp("--json", flag)) {
     if(o->format)
-      errorf(o, ERROR_FLAG, "--json is mututally exclusive with --get");
+      errorf(o, ERROR_FLAG, "--json is mutually exclusive with --get");
     o->jsonout = true;
   }
   else if(!strcmp("--verify", flag))
@@ -606,12 +632,12 @@ static int getarg(struct option *o,
     o->quiet_warnings = true;
   else if(!strcmp("--replace", flag)) {
     replaceadd(o, arg);
-    *usedarg = true;
+    *usedarg = gap;
   }
   else if(!strcmp("--force-replace", flag)) {
     replaceadd(o, arg);
     o->force_replace = true;
-    *usedarg = true;
+    *usedarg = gap;
   }
   else
     return 1;  /* unrecognized option */
@@ -873,20 +899,47 @@ static const struct var *setone(CURLU *uh, const char *setline,
   if(ptr && (ptr > setline)) {
     size_t vlen = ptr - setline;
     bool urlencode = true;
+    bool conditional = false;
     bool found = false;
-    if(ptr[-1] == ':') {
-      urlencode = false;
-      vlen--;
+    if(vlen) {
+      int back = -1;
+      size_t reqlen = 1;
+      while(vlen > reqlen) {
+        if(ptr[back] == ':') {
+          urlencode = false;
+          vlen--;
+        }
+        else if(ptr[back] == '?') {
+          conditional = true;
+          vlen--;
+        }
+        else
+          break;
+        reqlen++;
+        back--;
+      }
     }
     v = comp2var(setline, vlen);
     if(v) {
-      CURLUcode rc;
+      CURLUcode rc = CURLUE_OK;
+      bool skip = false;
       if((v->part == CURLUPART_HOST) && ('[' == ptr[1]))
         /* when setting an IPv6 numerical address, disable URL encoding */
         urlencode = false;
-      rc = curl_url_set(uh, v->part, ptr[1] ? &ptr[1] : NULL,
-                        (o->curl ? 0 : CURLU_NON_SUPPORT_SCHEME)|
-                        (urlencode ? CURLU_URLENCODE : 0) );
+
+      if(conditional) {
+        char *piece;
+        rc = curl_url_get(uh, v->part, &piece, 0);
+        if(!rc) {
+          skip = true;
+          curl_free(piece);
+        }
+      }
+
+      if(!skip)
+        rc = curl_url_set(uh, v->part, ptr[1] ? &ptr[1] : NULL,
+                          (o->curl ? 0 : CURLU_NON_SUPPORT_SCHEME)|
+                          (urlencode ? CURLU_URLENCODE : 0) );
       if(rc)
         warnf("Error setting %s: %s", v->name, curl_url_strerror(rc));
       found = true;
@@ -1122,18 +1175,21 @@ static struct string *memdupdec(char *source, size_t len, bool json)
     char *p;
     int plen;
     right = strurldecode(sep + 1, (int)(len - (sep - source) - 1),
-            &right_len);
+                         &right_len);
 
     /* convert null bytes to periods */
     for(plen = right_len, p = right; plen; plen--, p++) {
       if(!*p && !json) {
         *p = REPLACE_NULL_BYTE;
       }
-     }
+    }
   }
   str = malloc(sizeof(char) * (left_len + (sep?(right_len + 1):0)));
-  if(!str)
+  if(!str) {
+    curl_free(right);
+    curl_free(left);
     return NULL;
+  }
   memcpy(str, left, left_len);
   if(sep) {
     str[left_len] = '=';
@@ -1143,6 +1199,7 @@ static struct string *memdupdec(char *source, size_t len, bool json)
   curl_free(left);
   ret = malloc(sizeof(struct string));
   if(!ret) {
+    free(str);
     return NULL;
   }
   ret->str = str;
@@ -1342,6 +1399,7 @@ static void singleurl(struct option *o,
                       struct curl_slist *iter)
 {
   CURLU *uh = iinfo->uh;
+  bool first_lap = true;
   if(!uh) {
     uh = curl_url();
     if(!uh)
@@ -1431,9 +1489,10 @@ static void singleurl(struct option *o,
         wlen = strlen(w);
         iinfo->ptr = NULL;
       }
-      curl_msnprintf(iterbuf, sizeof(iterbuf), "%.*s%s=%.*s", (int)plen, part,
-                     urlencode ? "" : ":",
-                     (int)wlen, w);
+      (void)curl_msnprintf(iterbuf, sizeof(iterbuf),
+                           "%.*s%s=%.*s", (int)plen, part,
+                           urlencode ? "" : ":",
+                           (int)wlen, w);
       setone(uh, iterbuf, o);
       if(iter->next) {
         struct iterinfo info;
@@ -1444,29 +1503,33 @@ static void singleurl(struct option *o,
       }
     }
 
-    /* append path segments */
-    for(p = o->append_path; p; p = p->next) {
-      char *apath = p->data;
-      char *opath;
-      char *npath;
-      size_t olen;
-      /* extract the current path */
-      curl_url_get(uh, CURLUPART_PATH, &opath, 0);
+    if(first_lap) {
+      /* append path segments */
+      for(p = o->append_path; p; p = p->next) {
+        char *apath = p->data;
+        char *opath;
+        char *npath;
+        size_t olen;
+        /* extract the current path */
+        if(curl_url_get(uh, CURLUPART_PATH, &opath, 0))
+          errorf(o, ERROR_ITER, "out of memory");
 
-      /* does the existing path end with a slash, then don't
-         add one in between */
-      olen = strlen(opath);
+        /* does the existing path end with a slash, then don't
+           add one in between */
+        olen = strlen(opath);
 
-      /* append the new segment */
-      npath = curl_maprintf("%s%s%s", opath,
-                            opath[olen-1] == '/' ? "" : "/",
-                            apath);
-      if(npath) {
-        /* set the new path */
-        curl_url_set(uh, CURLUPART_PATH, npath, 0);
+        /* append the new segment */
+        npath = curl_maprintf("%s%s%s", opath,
+                              opath[olen-1] == '/' ? "" : "/",
+                              apath);
+        if(npath) {
+          /* set the new path */
+          if(curl_url_set(uh, CURLUPART_PATH, npath, 0))
+            errorf(o, ERROR_ITER, "out of memory");
+        }
+        curl_free(npath);
+        curl_free(opath);
       }
-      curl_free(npath);
-      curl_free(opath);
     }
 
     extractqpairs(uh, o);
@@ -1477,10 +1540,12 @@ static void singleurl(struct option *o,
     /* replace parts */
     replace(o);
 
-    /* append query segments */
-    for(p = o->append_query; p; p = p->next) {
-      addqpair(p->data, strlen(p->data), o->jsonout);
-      query_is_modified = true;
+    if(first_lap) {
+      /* append query segments */
+      for(p = o->append_query; p; p = p->next) {
+        addqpair(p->data, strlen(p->data), o->jsonout);
+        query_is_modified = true;
+      }
     }
 
     sortquery(o);
@@ -1549,6 +1614,7 @@ static void singleurl(struct option *o,
 
     o->urls++;
 
+    first_lap = false;
   } while(iinfo->ptr);
   if(!iinfo->uh)
     curl_url_cleanup(uh);
@@ -1567,8 +1633,12 @@ int main(int argc, const char **argv)
     bool usedarg = false;
     if(!o.end_of_options && argv[0][0] == '-') {
       /* dash-dash prefixed */
-      if(getarg(&o, argv[0], argv[1], &usedarg))
-        errorf(&o, ERROR_FLAG, "unknown option: %s", argv[0]);
+      if(getarg(&o, argv[0], argv[1], &usedarg)) {
+        /* if the long option ends with an equals sign, cut it there,
+           if it is a short option, show just two letters */
+        size_t not_e = argv[0][1] == '-' ? strcspn(argv[0], "=") : 2;
+        errorf(&o, ERROR_FLAG, "unknown option: %.*s", (int)not_e, argv[0]);
+      }
     }
     else {
       /* this is a URL */

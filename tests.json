@@ -151,6 +151,32 @@
     {
         "input": {
             "arguments": [
+                "-shost=moo",
+                "-sscheme=http"
+            ]
+        },
+        "expected": {
+            "stdout": "http://moo/\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--set=host=moo",
+                "--set=scheme=http"
+            ]
+        },
+        "expected": {
+            "stdout": "http://moo/\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
                 "-s",
                 "host=moo",
                 "-s",
@@ -311,6 +337,20 @@
                 "https://curl.se/we/are.html",
                 "--get",
                 "{path}"
+            ]
+        },
+        "expected": {
+            "stdout": "/we/are.html\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "https://curl.se/we/are.html",
+                "-g{path}"
             ]
         },
         "expected": {
@@ -2441,6 +2481,66 @@
       },
       "expected": {
           "stdout": "http://[::1]/\n",
+          "stderr": "",
+          "returncode": 0
+      }
+  },
+  {
+      "input": {
+          "arguments": [
+              "example.com:88",
+              "--set",
+              "port?=99"
+          ]
+      },
+      "expected": {
+          "stdout": "http://example.com:88/\n",
+          "stderr": "",
+          "returncode": 0
+      }
+  },
+  {
+      "input": {
+          "arguments": [
+              "example.com",
+              "--set",
+              "port?=99"
+          ]
+      },
+      "expected": {
+          "stdout": "http://example.com:99/\n",
+          "stderr": "",
+          "returncode": 0
+      }
+  },
+  {
+      "input": {
+          "arguments": [
+              "example.com",
+              "--append",
+              "query=add",
+              "--iterate",
+              "scheme=http ftp"
+          ]
+      },
+      "expected": {
+          "stdout": "http://example.com/?add\nftp://example.com/?add\n",
+          "stderr": "",
+          "returncode": 0
+      }
+  },
+  {
+      "input": {
+          "arguments": [
+              "example.com",
+              "--append",
+              "path=add",
+              "--iterate",
+              "scheme=http ftp"
+          ]
+      },
+      "expected": {
+          "stdout": "http://example.com/add\nftp://example.com/add\n",
           "stderr": "",
           "returncode": 0
       }
