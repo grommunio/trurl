@@ -1,3 +1,9 @@
+trurl (0.13-1) unstable; urgency=medium
+
+  * New upstream version 0.13
+
+ -- Michael Ablassmeier <abi@debian.org>  Wed, 15 May 2024 13:18:45 +0200
+
 trurl (0.12-1~bpo12+1) bookworm-backports; urgency=medium
 
   * Rebuild for bookworm-backports.
