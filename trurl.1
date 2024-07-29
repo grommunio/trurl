@@ -109,10 +109,17 @@ user, password, options, host, port, path, query, fragment and zoneid.
 not have a value.
 
 Components are shown URL decoded by default. If you instead write the
-component prefixed with a colon like "{:path}", it gets output URL encoded.
+component prefixed with "url:" like "{url:path}", it gets output URL encoded.
+As a shortcut, "url:" also works written as a single colon: "{:path}".
 
-You may also prefix components with \fBdefault:\fP and/or \fBpuny:\fP or \fBidn:\fP,
-in any order.
+URL decoding a component may cause problems to display it. Such problems make
+a warning get displayed unless \fB--quiet\fP is used. URL decode problems can
+optionally be turned into errors by prefixing the comopnent name with
+"strict:", as in "{strict:path}". In this stricter mode, a URL decode problem
+makes trurl stop what it is doing and return with exit code 10.
+
+You may also prefix components with \fBdefault:\fP and/or \fBpuny:\fP or
+\fBidn:\fP, in any order.
 
 If \fBdefault:\fP is specified, like "{default:url}" or
 "{default:port}", and the port is not explicitly specified in the URL,
@@ -431,6 +438,32 @@ http://curl.se/path/index.html
 ftp://curl.se/path/index.html
 sftp://curl.se/path/index.html
 .fi
+.SH "EXIT CODES"
+trurl returns a non-zero exit code to indicate problems.
+.IP 1
+A problem with --url-file
+.IP 2
+A problem with --append
+.IP 3
+A command line option misses an argument
+.IP 4
+A command line option mistake or an illegal option combination.
+.IP 5
+A problem with --set
+.IP 6
+Out of memory
+.IP 7
+Could not output a valid URL
+.IP 8
+A problem with --trim
+.IP 9
+If --verify is set and the input URL cannot parse.
+.IP 10
+A problem with --get
+.IP 11
+A problem with --iterate
+.IP 12
+A problem with --replace or --force-replace
 .SH WWW
 https://curl.se/trurl
 .SH "SEE ALSO"
