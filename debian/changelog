@@ -1,3 +1,9 @@
+trurl (0.15-1) unstable; urgency=medium
+
+  * New upstream version 0.15
+
+ -- Michael Ablassmeier <abi@debian.org>  Wed, 28 Aug 2024 09:22:36 +0200
+
 trurl (0.14-1) unstable; urgency=medium
 
   * New upstream version 0.14
