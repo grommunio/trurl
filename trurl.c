@@ -1,9 +1,9 @@
 /***************************************************************************
- *                                  _   _ ____  _
- *  Project                     ___| | | |  _ \| |
- *                             / __| | | | |_) | |
- *                            | (__| |_| |  _ <| |___
- *                             \___|\___/|_| \_\_____|
+ *                             _                   _
+ *  Project                   | |_ _ __ _   _ _ __| |
+ *                            | __| '__| | | | '__| |
+ *                            | |_| |  | |_| | |  | |
+ *                             \__|_|   \__,_|_|  |_|
  *
  * Copyright (C) Daniel Stenberg, <daniel@haxx.se>, et al.
  *
@@ -77,6 +77,11 @@ typedef enum {
 #else
 #define CURLU_NO_GUESS_SCHEME 0
 #endif
+#if CURL_AT_LEAST_VERSION(8,8,0)
+#define SUPPORTS_GET_EMPTY
+#else
+#define CURLU_GET_EMPTY 0
+#endif
 
 #define OUTPUT_URL      0  /* default */
 #define OUTPUT_SCHEME   1
@@ -101,6 +106,7 @@ enum {
   VARMODIFIER_DEFAULT    = 1 << 2,
   VARMODIFIER_PUNY       = 1 << 3,
   VARMODIFIER_PUNY2IDN   = 1 << 4,
+  VARMODIFIER_EMPTY      = 1 << 8,
 };
 
 struct var {
@@ -198,7 +204,6 @@ static int casecompare(const char *first, const char *second, size_t max)
 
   return raw_toupper(*first) - raw_toupper(*second);
 }
-#define strncasecmp(x,y,z) casecompare(x,y,z)
 
 static void message_low(const char *prefix, const char *suffix,
                         const char *fmt, va_list ap)
@@ -228,6 +233,7 @@ static void help(void)
     "Usage: " PROGNAME " [options] [URL]\n"
     "  -a, --append [component]=[data]  - append data to component\n"
     "      --accept-space               - give in to this URL abuse\n"
+    "      --as-idn                     - encode hostnames in idn\n"
     "      --curl                       - only schemes supported by libcurl\n"
     "      --default-port               - add known default ports\n"
     "  -f, --url-file [file/-]          - read URLs from file or stdin\n"
@@ -238,11 +244,11 @@ static void help(void)
     "      --keep-port                  - keep known default ports\n"
     "      --no-guess-scheme            - require scheme in URLs\n"
     "      --punycode                   - encode hostnames in punycode\n"
-    "      --as-idn                     - encode hostnames in idn\n"
     "      --query-separator [letter]   - if something else than '&'\n"
+    "      --quiet                      - Suppress (some) notes and comments\n"
     "      --redirect [URL]             - redirect to this\n"
     "      --replace [data]             - replaces a query [data]\n"
-    "      --force-replace [data]       - appends a new query if not found\n"
+    "      --replace-append [data]      - appends a new query if not found\n"
     "  -s, --set [component]=[data]     - set component content\n"
     "      --sort-query                 - alpha-sort the query pairs\n"
     "      --trim [component]=[what]    - trim component\n"
@@ -250,7 +256,6 @@ static void help(void)
     "      --urlencode                  - URL encode components by default\n"
     "  -v, --version                    - show version\n"
     "      --verify                     - return error on (first) bad URL\n"
-    "      --quiet                      - Suppress (some) notes and comments\n"
     " URL COMPONENTS:\n"
     "  ", stdout);
   fputs("url, ", stdout);
@@ -281,6 +286,9 @@ static void show_version(void)
   fprintf(stdout, "%s version %s libcurl/%s [built-with %s]\n",
           PROGNAME, TRURL_VERSION_TXT, data->version, LIBCURL_VERSION);
   fprintf(stdout, "features:");
+#ifdef SUPPORTS_GET_EMPTY
+  fprintf(stdout, " get-empty");
+#endif
 #ifdef SUPPORTS_IMAP_OPTIONS
   if(supports_imap)
     fprintf(stdout, " imap-options");
@@ -369,7 +377,6 @@ static void trurl_warnf(struct option *o, const char *fmt, ...)
 struct string qpairs[MAX_QPAIRS]; /* encoded */
 struct string qpairsdec[MAX_QPAIRS]; /* decoded */
 int nqpairs; /* how many is stored */
-bool query_is_modified = false;
 
 static void trurl_cleanup_options(struct option *o)
 {
@@ -399,6 +406,14 @@ static void errorf(struct option *o, int exit_code, const char *fmt, ...)
   trurl_cleanup_options(o);
   curl_global_cleanup();
   exit(exit_code);
+}
+
+static char *xstrdup(struct option *o, const char *ptr)
+{
+  char *temp = strdup(ptr);
+  if(!temp)
+    errorf(o, ERROR_MEM, "out of memory");
+  return temp;
 }
 
 static void verify(struct option *o, int exit_code, const char *fmt, ...)
@@ -466,9 +481,8 @@ static void pathadd(struct option *o, const char *path)
   }
 }
 
-static void queryadd(struct option *o, const char *query)
+static char *encodeassign(const char *query)
 {
-  struct curl_slist *n;
   char *p = strchr(query, '=');
   char *urle;
   if(p) {
@@ -481,11 +495,16 @@ static void queryadd(struct option *o, const char *query)
   }
   else
     urle = curl_easy_escape(NULL, query, 0);
+  return urle;
+}
+
+static void queryadd(struct option *o, const char *query)
+{
+  char *urle = encodeassign(query);
   if(urle) {
-    n = curl_slist_append(o->append_query, urle);
-    if(n) {
+    struct curl_slist *n = curl_slist_append(o->append_query, urle);
+    if(n)
       o->append_query = n;
-    }
     curl_free(urle);
   }
 }
@@ -531,14 +550,17 @@ static void trimadd(struct option *o,
 static void replaceadd(struct option *o,
                        const char *replace_list) /* [component]=[data] */
 {
-  struct curl_slist *n = NULL;
-  if(replace_list)
-    n = curl_slist_append(o->replace_list, replace_list);
+  if(replace_list) {
+    char *urle = encodeassign(replace_list);
+    if(urle) {
+      struct curl_slist *n = curl_slist_append(o->replace_list, urle);
+      if(n)
+        o->replace_list = n;
+      curl_free(urle);
+    }
+  }
   else
     errorf(o, ERROR_REPL, "No data passed to replace component");
-
-  if(n)
-    o->replace_list = n;
 }
 
 static bool longarg(const char *flag, const char *check)
@@ -686,7 +708,8 @@ static int getarg(struct option *o,
     replaceadd(o, arg);
     *usedarg = gap;
   }
-  else if(!strcmp("--force-replace", flag)) {
+  else if(!strcmp("--replace-append", flag) ||
+          !strcmp("--force-replace", flag)) { /* the initial name */
     replaceadd(o, arg);
     o->force_replace = true;
     *usedarg = gap;
@@ -730,39 +753,66 @@ static const struct var *comp2var(const char *name, size_t vlen)
 static CURLUcode geturlpart(struct option *o, int modifiers, CURLU *uh,
                             CURLUPart part, char **out)
 {
-  CURLUcode rc = curl_url_get(uh, part, out,
-                      (((modifiers & VARMODIFIER_DEFAULT) ||
-                        o->default_port) ?
-                       CURLU_DEFAULT_PORT :
-                       ((part != CURLUPART_URL || o->keep_port) ?
-                        0 : CURLU_NO_DEFAULT_PORT))|
+  CURLUcode rc =
+    curl_url_get(uh, part, out,
+                 (((modifiers & VARMODIFIER_DEFAULT) ||
+                   o->default_port) ?
+                  CURLU_DEFAULT_PORT :
+                  ((part != CURLUPART_URL || o->keep_port) ?
+                   0 : CURLU_NO_DEFAULT_PORT))|
 #ifdef SUPPORTS_PUNYCODE
-                      (((modifiers & VARMODIFIER_PUNY) || o->punycode) ?
-                       CURLU_PUNYCODE : 0)|
+                 (((modifiers & VARMODIFIER_PUNY) || o->punycode) ?
+                  CURLU_PUNYCODE : 0)|
 #endif
 #ifdef SUPPORTS_PUNY2IDN
-                       (((modifiers & VARMODIFIER_PUNY2IDN) || o->puny2idn) ?
-                        CURLU_PUNY2IDN : 0) |
+                 (((modifiers & VARMODIFIER_PUNY2IDN) || o->puny2idn) ?
+                  CURLU_PUNY2IDN : 0) |
 #endif
-                      (o->curl ? 0 : CURLU_NON_SUPPORT_SCHEME)|
-                      (((modifiers & VARMODIFIER_URLENCODED) ||
-                        o->urlencode) ?
-                       0 :CURLU_URLDECODE));
+#ifdef SUPPORTS_GET_EMPTY
+                 ((modifiers & VARMODIFIER_EMPTY) ? CURLU_GET_EMPTY : 0) |
+#endif
+                 (o->curl ? 0 : CURLU_NON_SUPPORT_SCHEME)|
+                 (((modifiers & VARMODIFIER_URLENCODED) ||
+                   o->urlencode) ?
+                  0 :CURLU_URLDECODE));
 
 #ifdef SUPPORTS_PUNY2IDN
-    /* retry get w/ out puny2idn to handle invalid punycode conversions */
-    if(rc == CURLUE_BAD_HOSTNAME &&
-            (o->puny2idn || (modifiers & VARMODIFIER_PUNY2IDN))) {
-        curl_free(*out);
-        modifiers &= ~VARMODIFIER_PUNY2IDN;
-        o->puny2idn = false;
-        trurl_warnf(o,
+  /* retry get w/ out puny2idn to handle invalid punycode conversions */
+  if(rc == CURLUE_BAD_HOSTNAME &&
+     (o->puny2idn || (modifiers & VARMODIFIER_PUNY2IDN))) {
+    curl_free(*out);
+    modifiers &= ~VARMODIFIER_PUNY2IDN;
+    o->puny2idn = false;
+    trurl_warnf(o,
                 "Error converting url to IDN [%s]",
                 curl_url_strerror(rc));
-        return geturlpart(o, modifiers, uh, part, out);
-    }
+    return geturlpart(o, modifiers, uh, part, out);
+  }
 #endif
-    return rc;
+  return rc;
+}
+
+static bool is_valid_trurl_error(CURLUcode rc)
+{
+  switch(rc) {
+    case CURLUE_OK:
+    case CURLUE_NO_SCHEME:
+    case CURLUE_NO_USER:
+    case CURLUE_NO_PASSWORD:
+    case CURLUE_NO_OPTIONS:
+    case CURLUE_NO_HOST:
+    case CURLUE_NO_PORT:
+    case CURLUE_NO_QUERY:
+    case CURLUE_NO_FRAGMENT:
+#ifdef SUPPORTS_ZONEID
+    case CURLUE_NO_ZONEID:
+#endif
+    /* silently ignore */
+      return false;
+    default:
+      return true;
+    }
+  return true;
 }
 
 static void showurl(FILE *stream, struct option *o, int modifiers,
@@ -810,6 +860,7 @@ static void get(struct option *o, CURLU *uh)
         bool isquery = false;
         bool queryall = false;
         bool strict = false; /* strict mode, fail on URL decode problems */
+        bool must = false; /* must mode, fail on missing component */
         int mods = 0;
         end = strchr(ptr, endbyte);
         ptr++; /* pass the { */
@@ -849,6 +900,10 @@ static void get(struct option *o, CURLU *uh)
           }
           else if(!strncmp(ptr, "strict:", wordlen))
             strict = true;
+          else if(!strncmp(ptr, "must:", wordlen)) {
+            must = true;
+            mods |= VARMODIFIER_EMPTY;
+          }
           else if(!strncmp(ptr, "url:", wordlen))
             mods |= VARMODIFIER_URLENCODED;
           else {
@@ -883,30 +938,35 @@ static void get(struct option *o, CURLU *uh)
           const struct var *v = comp2var(ptr, vlen);
           if(v) {
             char *nurl;
-            CURLUcode rc = geturlpart(o, mods, uh, v->part, &nurl);
-            switch(rc) {
-            case CURLUE_OK:
+            /* ask for it URL encode always, to avoid libcurl warning on
+               content */
+            CURLUcode rc = geturlpart(o, mods | VARMODIFIER_URLENCODED,
+                                      uh, v->part, &nurl);
+            if(!rc && !(mods & VARMODIFIER_URLENCODED) && !o->urlencode) {
+              /* it should not be encoded in the output */
+              int olen;
+              char *dec = curl_easy_unescape(NULL, nurl, 0, &olen);
+              curl_free(nurl);
+              if(memchr(dec, '\0', (size_t)olen)) {
+                /* a binary zero cannot be shown */
+                rc = CURLUE_URLDECODE;
+                curl_free(dec);
+                dec = NULL;
+              }
+              nurl = dec;
+            }
+
+            if(rc == CURLUE_OK) {
               fputs(nurl, stream);
               curl_free(nurl);
-            case CURLUE_NO_SCHEME:
-            case CURLUE_NO_USER:
-            case CURLUE_NO_PASSWORD:
-            case CURLUE_NO_OPTIONS:
-            case CURLUE_NO_HOST:
-            case CURLUE_NO_PORT:
-            case CURLUE_NO_QUERY:
-            case CURLUE_NO_FRAGMENT:
-#ifdef SUPPORTS_ZONEID
-            case CURLUE_NO_ZONEID:
-#endif
-              /* silently ignore */
-              break;
-            default:
+            }
+            else if(!is_valid_trurl_error(rc) && must)
+              errorf(o, ERROR_GET, "missing must:%s", v->name);
+            else if(is_valid_trurl_error(rc) || strict) {
               if((rc == CURLUE_URLDECODE) && strict)
                 errorf(o, ERROR_GET, "problems URL decoding %s", v->name);
               else
                 trurl_warnf(o, "%s (%s)", curl_url_strerror(rc), v->name);
-              break;
             }
           }
           else
@@ -1093,21 +1153,55 @@ static void json(struct option *o, CURLU *uh)
   jsonString(stdout, url, strlen(url), false);
   curl_free(url);
   fputs(",\n    \"parts\": {\n", stdout);
+  /* special error handling required to not print params array. */
+  bool params_errors = false;
   for(i = 0; variables[i].name; i++) {
     char *part;
-    rc = geturlpart(o, 0, uh, variables[i].part, &part);
+    /* ask for the URL encoded version so that weird control characters do not
+       cause problems. URL decode it when push to json. */
+    rc = geturlpart(o, VARMODIFIER_URLENCODED, uh, variables[i].part, &part);
     if(!rc) {
+      int olen;
+      char *dec = NULL;
+
+      if(!o->urlencode) {
+        if(variables[i].part == CURLUPART_QUERY) {
+          /* query parts have '+' for space */
+          char *n;
+          char *p = part;
+          do {
+            n = strchr(p, '+');
+            if(n) {
+              *n = ' ';
+              p = n + 1;
+            }
+          } while(n);
+        }
+
+        dec = curl_easy_unescape(NULL, part, 0, &olen);
+        if(!dec)
+          errorf(o, ERROR_MEM, "out of memory");
+      }
+
       if(!first)
         fputs(",\n", stdout);
       first = false;
       printf("      \"%s\": ", variables[i].name);
-      jsonString(stdout, part, strlen(part), false);
+      if(dec)
+        jsonString(stdout, dec, (size_t)olen, false);
+      else
+        jsonString(stdout, part, strlen(part), false);
       curl_free(part);
+      curl_free(dec);
+    }
+    else if(is_valid_trurl_error(rc)) {
+        trurl_warnf(o, "%s (%s)", curl_url_strerror(rc), variables[i].name);
+        params_errors = true;
     }
   }
   fputs("\n    }", stdout);
   first = true;
-  if(nqpairs) {
+  if(nqpairs && !params_errors) {
     int j;
     fputs(",\n    \"params\": [\n", stdout);
     for(j = 0 ; j < nqpairs; j++) {
@@ -1135,8 +1229,9 @@ static void json(struct option *o, CURLU *uh)
 }
 
 /* --trim query="utm_*" */
-static void trim(struct option *o)
+static bool trim(struct option *o)
 {
+  bool query_is_modified = false;
   struct curl_slist *node;
   for(node = o->trim_list; node; node = node->next) {
     char *ptr;
@@ -1162,9 +1257,7 @@ static void trim(struct option *o)
           if(!pattern) {
             /* the two final letters are \*, but the backslash needs to be
                removed. Get a copy and edit that accordingly. */
-            temp = strdup(ptr);
-            if(!temp)
-              return; /* out of memory, bail out */
+            temp = xstrdup(o, ptr);
             temp[inslen - 2] = '*';
             temp[inslen - 1] = '\0';
             ptr = temp;
@@ -1184,40 +1277,148 @@ static void trim(struct option *o)
         else
           qlen = strlen(q);
 
-        if((pattern && (inslen <= qlen) &&
-            !strncasecmp(q, ptr, inslen)) ||
-           (!pattern && (inslen == qlen) &&
-            !strncasecmp(q, ptr, inslen))) {
+        if((pattern && (inslen <= qlen) && !casecompare(q, ptr, inslen)) ||
+           (!pattern && (inslen == qlen) && !casecompare(q, ptr, inslen))) {
           /* this qpair should be stripped out */
           free(qpairs[i].str);
           free(qpairsdec[i].str);
-          qpairs[i].str = strdup(""); /* marked as deleted */
+          qpairs[i].str = xstrdup(o, ""); /* marked as deleted */
           qpairs[i].len = 0;
-          qpairsdec[i].str = strdup(""); /* marked as deleted */
+          qpairsdec[i].str = xstrdup(o, ""); /* marked as deleted */
           qpairsdec[i].len = 0;
+          query_is_modified = true;
         }
       }
       free(temp);
     }
-    query_is_modified = true;
   }
+  return query_is_modified;
 }
 
-/* memdup the amount and add a trailing zero */
-static struct string *memdupzero(char *source, size_t len)
+static char *decodequery(char *str, size_t len, int *olen)
 {
-  struct string *ret = malloc(sizeof(struct string));
+  /* handle '+' to ' ' outside of the libcurl call */
+  char *p = str;
+  size_t plen = len;
+  do {
+    char *n = memchr(p, '+', plen);
+    if(n) {
+      *n = ' ';
+      ++n;
+      plen -= (n - p);
+    }
+    p = n;
+  } while(p);
+  return curl_easy_unescape(NULL, str, (int)len, olen);
+}
+
+/* the unusual thing here is that we let '*' remain as-is */
+#define ISURLPUNTCS(x) (((x) == '-') || ((x) == '.') || ((x) == '_') || \
+                        ((x) == '~') || ((x) == '*'))
+#define ISUPPER(x)  (((x) >= 'A') && ((x) <= 'Z'))
+#define ISLOWER(x)  (((x) >= 'a') && ((x) <= 'z'))
+#define ISDIGIT(x)  (((x) >= '0') && ((x) <= '9'))
+#define ISALNUM(x)  (ISDIGIT(x) || ISLOWER(x) || ISUPPER(x))
+#define ISUNRESERVED(x) (ISALNUM(x) || ISURLPUNTCS(x))
+
+static char *encodequery(char *str, size_t len)
+{
+  /* to handle ' ' to '+' escaping we cannot use libcurl's URL encode
+     function */
+  char *dupe = malloc(len * 3 + 1); /* worst case */
+  char *p = dupe;
+  if(!p)
+    return NULL;
+
+  while(len--) {
+    /* treat the characters unsigned */
+    unsigned char in = (unsigned char)*str++;
+
+    if(in == ' ')
+      *dupe++ = '+';
+    else if(ISUNRESERVED(in))
+      *dupe++ = in;
+    else {
+      /* encode it */
+      const char hex[] = "0123456789ABCDEF";
+      dupe[0]='%';
+      dupe[1] = hex[in>>4];
+      dupe[2] = hex[in & 0xf];
+      dupe += 3;
+    }
+  }
+  *dupe = 0;
+  return p;
+}
+
+/* URL decode, then URL encode it back to normalize. But don't touch
+   the first '=' if there is one */
+static struct string *memdupzero(char *source, size_t len, bool *modified)
+{
+  struct string *ret = calloc(1, sizeof(struct string));
+  char *left = NULL;
+  char *right = NULL;
+  char *el = NULL;
+  char *er = NULL;
+  char *encode = NULL;
   if(!ret)
     return NULL;
-  ret->str = malloc(len + 1);
-  if(!ret->str) {
-    free(ret);
-    return NULL;
+
+  if(len) {
+    char *sep = memchr(source, '=', len);
+    int olen;
+    if(!sep) { /* no '=' */
+      char *decode = decodequery(source, (int)len, &olen);
+      if(decode)
+        encode = encodequery(decode, olen);
+      else
+        goto error;
+      curl_free(decode);
+    }
+    else {
+      int llen;
+      int rlen;
+
+      /* decode both sides */
+      left = decodequery(source, (int)(sep - source), &llen);
+      if(!left)
+        goto error;
+      right = decodequery(sep + 1,
+                          (int)len - (int)(sep - source) - 1, &rlen);
+      if(!right)
+        goto error;
+      /* encode both sides again */
+      el = encodequery(left, llen);
+      if(!el)
+        goto error;
+      er = encodequery(right, rlen);
+      if(!er)
+        goto error;
+
+      encode = curl_maprintf("%s=%s", el, er);
+      if(!encode)
+        goto error;
+    }
+    olen = (int)strlen(encode);
+
+    if(((size_t)olen != len) || strcmp(encode, source))
+      *modified |= true;
+    ret->str = encode;
+    ret->len = olen;
   }
-  memcpy(ret->str, source, len);
-  ret->str[len] = 0;
-  ret->len = len;
+  curl_free(left);
+  curl_free(right);
+  free(el);
+  free(er);
   return ret;
+error:
+  curl_free(left);
+  curl_free(right);
+  free(el);
+  free(er);
+  free(encode);
+  free(ret);
+  return NULL;
 }
 
 /* URL decode the pair and return it in an allocated chunk */
@@ -1283,14 +1484,14 @@ static void freeqpairs(void)
   nqpairs = 0;
 }
 
-/* store the pair both encoded and decoded */
-static char *addqpair(char *pair, size_t len, bool json)
+/* store the pair both encoded and decoded, return if modified */
+static bool addqpair(char *pair, size_t len, bool json)
 {
   struct string *p = NULL;
   struct string *pdec = NULL;
-  char *ret = NULL;
+  bool modified = false;
   if(nqpairs < MAX_QPAIRS) {
-    p = memdupzero(pair, len);
+    p = memdupzero(pair, len, &modified);
     pdec = memdupdec(pair, len, json);
     if(p && pdec) {
       qpairs[nqpairs].str = p->str;
@@ -1303,19 +1504,18 @@ static char *addqpair(char *pair, size_t len, bool json)
   else
     warnf("too many query pairs");
 
-  if(p)
-    ret = p->str;
   if(pdec)
     free(pdec);
   if(p)
     free(p);
-  return ret;
+  return modified;
 }
 
 /* convert the query string into an array of name=data pair */
-static void extractqpairs(CURLU *uh, struct option *o)
+static bool extractqpairs(CURLU *uh, struct option *o)
 {
   char *q = NULL;
+  bool modified = false;
   memset(qpairs, 0, sizeof(qpairs));
   nqpairs = 0;
   /* extract the query */
@@ -1329,7 +1529,7 @@ static void extractqpairs(CURLU *uh, struct option *o)
         len = strlen(p);
       else
         len = amp - p;
-      addqpair(p, len, o->jsonout);
+      modified |= addqpair(p, len, o->jsonout);
       if(amp)
         p = amp + 1;
       else
@@ -1337,28 +1537,26 @@ static void extractqpairs(CURLU *uh, struct option *o)
     }
   }
   curl_free(q);
+  return modified;
 }
 
 static void qpair2query(CURLU *uh, struct option *o)
 {
-  if(query_is_modified) {
-    int i;
-    char *nq = NULL;
-    for(i = 0; i<nqpairs; i++) {
-      char *oldnq = nq;
-      nq = curl_maprintf("%s%s%s", nq?nq:"",
-                         (nq && *nq && *(qpairs[i].str))? o->qsep: "",
-                         qpairs[i].str);
-      curl_free(oldnq);
-    }
-    if(nq) {
-      int rc = curl_url_set(uh, CURLUPART_QUERY, nq, 0);
-      if(rc)
-        trurl_warnf(o,
-                    "internal problem: failed to store updated query in URL");
-    }
-    curl_free(nq);
+  int i;
+  char *nq = NULL;
+  for(i = 0; i<nqpairs; i++) {
+    char *oldnq = nq;
+    nq = curl_maprintf("%s%s%s", nq ? nq : "",
+                       (nq && *nq && *(qpairs[i].str)) ? o->qsep : "",
+                       qpairs[i].str);
+    curl_free(oldnq);
   }
+  if(nq) {
+    int rc = curl_url_set(uh, CURLUPART_QUERY, nq, 0);
+    if(rc)
+      trurl_warnf(o, "internal problem: failed to store updated query in URL");
+  }
+  curl_free(nq);
 }
 
 /* sort case insensitively */
@@ -1378,18 +1576,20 @@ static int cmpfunc(const void *p1, const void *p2)
   return 0;
 }
 
-static void sortquery(struct option *o)
+static bool sortquery(struct option *o)
 {
   if(o->sort_query) {
     /* not these two lists may no longer be the same order after the sort */
     qsort(&qpairs[0], nqpairs, sizeof(struct string), cmpfunc);
     qsort(&qpairsdec[0], nqpairs, sizeof(struct string), cmpfunc);
-    query_is_modified = true;
+    return true;
   }
+  return false;
 }
 
-static void replace(struct option *o)
+static bool replace(struct option *o)
 {
+  bool query_is_modified = false;
   struct curl_slist *node;
   for(node = o->replace_list; node; node = node->next) {
     struct string key;
@@ -1417,21 +1617,23 @@ static void replace(struct option *o)
       /* this is a duplicate remove it. */
       if(replaced) {
         qpairs[i].len = 0;
-        qpairs[i].str = strdup("");
+        qpairs[i].str = xstrdup(o, "");
         qpairsdec[i].len = 0;
-        qpairsdec[i].str = strdup("");
+        qpairsdec[i].str = xstrdup(o, "");
         continue;
       }
       struct string *pdec =
         memdupdec(key.str, key.len + value.len + 1, o->jsonout);
-      struct string *p = memdupzero(key.str, key.len + value.len + 1);
+      struct string *p = memdupzero(key.str, key.len + value.len +
+                                    (value.str ? 1 : 0),
+                                    &query_is_modified);
       qpairs[i].len = p->len;
       qpairs[i].str = p->str;
       qpairsdec[i].len = pdec->len;
       qpairsdec[i].str = pdec->str;
       free(pdec);
       free(p);
-      replaced = true;
+      query_is_modified = replaced = true;
     }
 
     if(!replaced && o->force_replace) {
@@ -1439,10 +1641,12 @@ static void replace(struct option *o)
                   (int) (key.len),
                   key.str);
       addqpair(key.str, strlen(key.str), o->jsonout);
+      query_is_modified = true;
     }
-    query_is_modified = true;
   }
+  return query_is_modified;
 }
+
 static CURLUcode seturl(struct option *o, CURLU *uh, const char *url)
 {
   return curl_url_set(uh, CURLUPART_URL, url,
@@ -1452,6 +1656,59 @@ static CURLUcode seturl(struct option *o, CURLU *uh, const char *url)
                       (o->accept_space ?
                        CURLU_ALLOW_SPACE : 0)|
                       CURLU_URLENCODE);
+}
+
+static char *canonical_path(const char *path)
+{
+  /* split the path per slash, URL decode + encode, then put together again */
+  size_t len = strlen(path);
+  char *sl;
+  char *dupe = NULL;
+
+  do {
+    char *opath;
+    char *npath;
+    char *ndupe;
+    int olen;
+    sl = memchr(path, '/', len);
+    size_t partlen = sl ? (size_t)(sl - path) : len;
+
+    if(partlen) {
+      /* First URL decode the part */
+      opath = curl_easy_unescape(NULL, path, (int)partlen, &olen);
+      if(!opath)
+        return NULL;
+
+      /* Then URL encode it again */
+      npath = curl_easy_escape(NULL, opath, olen);
+      curl_free(opath);
+      if(!npath)
+        return NULL;
+
+      ndupe = curl_maprintf("%s%s%s", dupe ? dupe : "", npath, sl ? "/": "");
+      curl_free(npath);
+    }
+    else if(sl) {
+      /* zero length part but a slash */
+      ndupe = curl_maprintf("%s/", dupe ? dupe : "");
+    }
+    else {
+      /* no part, no slash */
+      break;
+    }
+    curl_free(dupe);
+    if(!ndupe)
+      return NULL;
+
+    dupe = ndupe;
+    if(sl) {
+      path = sl + 1;
+      len -= partlen + 1;
+    }
+
+  } while(sl);
+
+  return dupe;
 }
 
 static void singleurl(struct option *o,
@@ -1486,6 +1743,7 @@ static void singleurl(struct option *o,
   do {
     struct curl_slist *p;
     bool url_is_invalid = false;
+    bool query_is_modified = false;
     unsigned setmask = 0;
 
     /* set everything */
@@ -1565,15 +1823,18 @@ static void singleurl(struct option *o,
     }
 
     if(first_lap) {
+      /* extract the current path */
+      char *opath;
+      char *cpath;
+      bool path_is_modified = false;
+      if(curl_url_get(uh, CURLUPART_PATH, &opath, 0))
+        errorf(o, ERROR_ITER, "out of memory");
+
       /* append path segments */
       for(p = o->append_path; p; p = p->next) {
         char *apath = p->data;
-        char *opath;
         char *npath;
         size_t olen;
-        /* extract the current path */
-        if(curl_url_get(uh, CURLUPART_PATH, &opath, 0))
-          errorf(o, ERROR_ITER, "out of memory");
 
         /* does the existing path end with a slash, then don't
            add one in between */
@@ -1583,23 +1844,37 @@ static void singleurl(struct option *o,
         npath = curl_maprintf("%s%s%s", opath,
                               opath[olen-1] == '/' ? "" : "/",
                               apath);
-        if(npath) {
-          /* set the new path */
-          if(curl_url_set(uh, CURLUPART_PATH, npath, 0))
-            errorf(o, ERROR_ITER, "out of memory");
-        }
-        curl_free(npath);
         curl_free(opath);
+        opath = npath;
+        path_is_modified = true;
       }
+      cpath = canonical_path(opath);
+      if(!cpath)
+        errorf(o, ERROR_MEM, "out of memory");
+
+      if(strcmp(cpath, opath)) {
+        /* updated */
+        path_is_modified = true;
+        curl_free(opath);
+        opath = cpath;
+      }
+      else
+        curl_free(cpath);
+      if(path_is_modified) {
+        /* set the new path */
+        if(curl_url_set(uh, CURLUPART_PATH, opath, 0))
+          errorf(o, ERROR_ITER, "out of memory");
+      }
+      curl_free(opath);
     }
 
-    extractqpairs(uh, o);
+    query_is_modified |= extractqpairs(uh, o);
 
     /* trim parts */
-    trim(o);
+    query_is_modified |= trim(o);
 
     /* replace parts */
-    replace(o);
+    query_is_modified |= replace(o);
 
     if(first_lap) {
       /* append query segments */
@@ -1609,10 +1884,12 @@ static void singleurl(struct option *o,
       }
     }
 
-    sortquery(o);
+    /* sort query */
+    query_is_modified |= sortquery(o);
 
     /* put the query back */
-    qpair2query(uh, o);
+    if(query_is_modified)
+      qpair2query(uh, o);
 
     /* make sure the URL is still valid */
     if(!url || o->redirect || o->set_list || o->append_path) {
