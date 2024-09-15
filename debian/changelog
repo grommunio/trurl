@@ -1,7 +1,8 @@
 trurl (0.15.1-1) unstable; urgency=medium
 
   * New upstream version 0.15.1
-  * debian/watch: use release packages instead of git repo which doesnt contain manpage
+  * debian/watch: use release packages instead of git repo which doesn't
+    contain manpage
   * debian/watch: fix version detect
   * debian/patches: remove patch for manpage
 
