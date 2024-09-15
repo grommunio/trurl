@@ -4,11 +4,7 @@ Source: https://github.com/curl/trurl
 Upstream-Contact: https://github.com/curl/trurl/issues/new
 
 Files: *
-Copyright: 2023 Daniel Stenberg <daniel@haxx.se>
-License: curl
-
-Files: .github/workflows/curl-for-win.yml
-Copyright: Viktor Szakats
+Copyright: Daniel Stenberg, <daniel@haxx.se>, et al.
 License: curl
 
 Files: debian/*
