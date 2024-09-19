@@ -1,5 +1,5 @@
 
-# [![trurl logo](https://curl.se/trurl/trurl-logo.svg)](https://curl.se/trurl)
+# [![trurl logo](https://curl.se/logo/trurl-logo.svg)](https://curl.se/trurl)
 
 # trurl
 
@@ -9,7 +9,7 @@ Command line tool for URL parsing and manipulation
 
 ## Examples
 
-**Replace the host name of a URL:**
+**Replace the hostname of a URL:**
 
 ```text
 $ trurl --url https://curl.se --set host=example.com
@@ -93,7 +93,7 @@ $ trurl "https://fake.host/hello#frag" --set user=::moo:: --json
 **Remove tracking tuples from query:**
 
 ```text
-$ trurl "https://curl.se?search=hey&utm_source=tracker" --trim query="utm_*"
+$ trurl "https://curl.se?search=hey&utm_source=tracker" --qtrim "utm_*"
 https://curl.se/?search=hey
 ```
 
@@ -114,7 +114,7 @@ https://example.com?a=c&b=a&c=b
 **Work with a query that uses a semicolon separator:**
 
 ```text
-$ trurl "https://curl.se?search=fool;page=5" --trim query="search" --query-separator ";"
+$ trurl "https://curl.se?search=fool;page=5" --qtrim "search" --query-separator ";"
 https://curl.se?page=5
 ```
 
@@ -129,7 +129,7 @@ https://curl.se/this%20has%20space/index.html
 
 ### Linux
 
-It's quite easy to compile the C source with GCC:
+It is quite easy to compile the C source with GCC:
 
 ```text
 $ make

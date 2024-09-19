@@ -395,6 +395,94 @@
         "input": {
             "arguments": [
                 "--url",
+                "https://curl.se/we/are.html",
+                "--get",
+                "{:scheme}"
+            ]
+        },
+        "expected": {
+            "stdout": "https\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "https://curl.se:55/we/are.html",
+                "--get",
+                "{url:port}"
+            ]
+        },
+        "expected": {
+            "stdout": "55\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "https://curl.se/%2e%61%13",
+                "--get",
+                "{:path}"
+            ]
+        },
+        "expected": {
+            "stdout": "/.a%13\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "https://curl.se?%2e%61%13",
+                "--get",
+                "{:query}"
+            ]
+        },
+        "expected": {
+            "stdout": ".a%13\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "https://curl.se/#%2e%61%13",
+                "--get",
+                "{:fragment}"
+            ]
+        },
+        "expected": {
+            "stdout": ".a%13\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "https://example.com/#%2e%61%13%Fa"
+            ]
+        },
+        "expected": {
+            "stdout": "https://example.com/#.a%13%fa\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
                 "https://hello@curl.se/we/are.html",
                 "--get",
                 "{user}"
@@ -742,6 +830,20 @@
     {
         "input": {
             "arguments": [
+                "https://example.com?search=hello&utm_source=tracker",
+                "--qtrim",
+                "utm_*"
+            ]
+        },
+        "expected": {
+            "stdout": "https://example.com/?search=hello\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
                 "https://example.com?search=hello&utm_source=tracker&more=data",
                 "--trim",
                 "query=utm_*"
@@ -756,9 +858,23 @@
     {
         "input": {
             "arguments": [
+                "https://example.com?search=hello&utm_source=tracker&more=data",
+                "--qtrim",
+                "utm_*"
+            ]
+        },
+        "expected": {
+            "stdout": "https://example.com/?search=hello&more=data\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
                 "https://example.com?search=hello&more=data",
-                "--trim",
-                "query=utm_*"
+                "--qtrim",
+                "utm_*"
             ]
         },
         "expected": {
@@ -785,8 +901,8 @@
         "input": {
             "arguments": [
                 "https://example.com?search=hello&utm_source=tracker&more=data",
-                "--trim",
-                "query=utm_source"
+                "--qtrim",
+                "utm_source"
             ]
         },
         "expected": {
@@ -799,12 +915,12 @@
         "input": {
             "arguments": [
                 "https://example.com?search=hello&utm_source=tracker&more=data",
-                "--trim",
-                "query=utm_source",
-                "--trim",
-                "query=more",
-                "--trim",
-                "query=search"
+                "--qtrim",
+                "utm_source",
+                "--qtrim",
+                "more",
+                "--qtrim",
+                "search"
             ]
         },
         "expected": {
@@ -863,8 +979,8 @@
         "input": {
             "arguments": [
                 "https://example.com?moo&search=hello",
-                "--trim",
-                "query=search"
+                "--qtrim",
+                "search"
             ]
         },
         "expected": {
@@ -877,8 +993,8 @@
         "input": {
             "arguments": [
                 "https://example.com?search=hello&moo",
-                "--trim",
-                "query=search"
+                "--qtrim",
+                "search"
             ]
         },
         "expected": {
@@ -891,8 +1007,8 @@
         "input": {
             "arguments": [
                 "https://example.com?search=hello",
-                "--trim",
-                "query=search",
+                "--qtrim",
+                "search",
                 "--append",
                 "query=moo"
             ]
@@ -2069,8 +2185,8 @@
     {
         "input": {
             "arguments": [
-                "--trim",
-                "query=a",
+                "--qtrim",
+                "a",
                 "-a",
                 "query=a=ciao",
                 "-a",
@@ -2179,8 +2295,8 @@
             "arguments": [
                 "--url",
                 "https://curl.se/we/are.html?*=moo&user=many#more",
-                "--trim",
-                "query=\\*"
+                "--qtrim",
+                "\\*"
             ]
         },
         "expected": {
@@ -2407,7 +2523,7 @@
         },
         "expected": {
             "stdout": "http://test.org/?that=thing&key=foo\n",
-            "stderr": "trurl note: key 'key' not in url, appending to query\n",
+            "stderr": "",
             "returncode": 0
         }
     },
@@ -2421,7 +2537,7 @@
         },
         "expected": {
             "stdout": "http://test.org/?that=thing&key=foo\n",
-            "stderr": "trurl note: key 'key' not in url, appending to query\n",
+            "stderr": "",
             "returncode": 0
         }
     },
@@ -2867,6 +2983,296 @@
             "stdout": "http://example.org/?=1&b=2&c=&=3\n",
             "stderr": "",
             "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://example.com/?a=%5D"
+            ]
+        },
+        "expected": {
+            "stdout": "http://example.com/?a=%5d\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "http://example.com/?a=%5D&b=%5D"
+            ]
+        },
+        "expected": {
+            "stdout": "http://example.com/?a=%5d&b=%5d\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "sftp://us%65r:pwd;giraffe@odd"
+            ]
+        },
+        "expected": {
+            "stdout": "sftp://user:pwd%3bgiraffe@odd/\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "imap://us%65r:pwd;gir%41ffe@odd"
+            ]
+        },
+        "expected": {
+            "stdout": "imap://user:pwd;girAffe@odd/\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "sftp://us%65r:pwd;giraffe@odd",
+                "--get",
+                "[password]"
+            ]
+        },
+        "expected": {
+            "stdout": "pwd;giraffe\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "sftp://us%65r:pwd;giraffe@odd",
+                "--get",
+                "[:password]"
+            ]
+        },
+        "expected": {
+            "stdout": "pwd%3bgiraffe\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url",
+                "http://åäö/",
+                "--punycode",
+                "-s",
+                "port=21"
+            ]
+        },
+        "required": ["punycode"],
+        "encoding": "UTF-8",
+        "expected": {
+            "stdout": "http://xn--4cab6c:21/\n",
+            "stderr": "",
+            "returncode": 0
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "sftp://odd",
+                "--set",
+                "port=144",
+                "--set",
+                "port=145"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: duplicate --set for component port\ntrurl error: Try trurl -h for help\n",
+            "returncode": 5
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "sftp://odd",
+                "--get",
+                "[port]",
+                "--get",
+                "{port}"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: only one --get is supported\ntrurl error: Try trurl -h for help\n",
+            "returncode": 4
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "-f",
+                "testfiles/test0000.txt",
+                "-f",
+                "testfiles/test0000.txt"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "returncode": 4,
+            "stderr": "trurl error: only one --url-file is supported\ntrurl error: Try trurl -h for help\n"
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "--url"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: Missing argument for --url\ntrurl error: Try trurl -h for help\n",
+            "returncode": 3
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--set"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: Missing argument for --set\ntrurl error: Try trurl -h for help\n",
+            "returncode": 3
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--redirect"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: Missing argument for --redirect\ntrurl error: Try trurl -h for help\n",
+            "returncode": 3
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--get"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: Missing argument for --get\ntrurl error: Try trurl -h for help\n",
+            "returncode": 3
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--replace"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: No data passed to replace component\ntrurl error: Try trurl -h for help\n",
+            "returncode": 12
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--replace-append"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: No data passed to replace component\ntrurl error: Try trurl -h for help\n",
+            "returncode": 12
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--append"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: Missing argument for --append\ntrurl error: Try trurl -h for help\n",
+            "returncode": 3
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--query-separator",
+                "''"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: only single-letter query separators are supported\ntrurl error: Try trurl -h for help\n",
+            "returncode": 4
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--query-separator",
+                "aa"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: only single-letter query separators are supported\ntrurl error: Try trurl -h for help\n",
+            "returncode": 4
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--json",
+                "--get",
+                "{port}"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: --get is mutually exclusive with --json\ntrurl error: Try trurl -h for help\n",
+            "returncode": 4
+        }
+    },
+    {
+        "input": {
+            "arguments": [
+                "url",
+                "--get",
+                "{port}",
+                "--json"
+            ]
+        },
+        "expected": {
+            "stdout": "",
+            "stderr": "trurl error: --json is mutually exclusive with --get\ntrurl error: Try trurl -h for help\n",
+            "returncode": 4
         }
     }
 ]
