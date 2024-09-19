@@ -3,7 +3,7 @@ c: Copyright (C) Daniel Stenberg, <daniel.se>, et al.
 SPDX-License-Identifier: curl
 Title: trurl
 Section: 1
-Source: trurl 0.15.1
+Source: trurl 0.16
 See-also:
   - curl (1)
   - wcurl (1)
@@ -32,6 +32,17 @@ trurl knows URLs and every URL consists of up to ten separate and independent
 *components*. These components can be extracted, removed and updated with
 trurl and they are referred to by their respective names: scheme, user,
 password, options, host, port, path, query, fragment and zoneid.
+
+# NORMALIZATION
+
+When provided a URL to work with, trurl "normalizes" it. It means that
+individual URL components are URL decoded then URL encoded back again and set
+in the URL.
+
+Example:
+
+    $ trurl 'http://ex%61mple:80/%62ath/a/../b?%2e%FF#tes%74'
+    http://example/bath/b?.%ff#test
 
 # OPTIONS
 
@@ -197,11 +208,21 @@ iteration. Several combined iterations are allowed to generate combinations,
 but only one *--iterate* option per component. The listed items to iterate
 over should be separated by single spaces.
 
+Example:
+
+    $ trurl example.com --iterate=scheme="ftp https" --iterate=port="22 80"
+    ftp://example.com:22/
+    ftp://example.com:80/
+    https://example.com:22/
+    https://example.com:80/
+
 ## --json
 
 Outputs all set components of the URLs as JSON objects. All components of the
 URL that have data get populated in the parts object using their component
 names. See below for details on the format.
+
+The URL components are provided URL decoded. Change that with **--urlencode**.
 
 ## --keep-port
 
@@ -209,16 +230,42 @@ By default, trurl removes default port numbers from URLs with a known scheme
 even if they are explicitly specified in the input URL. This options, makes
 trurl not remove them.
 
+Example:
+
+    $ trurl https://example.com:443/ --keep-port
+    https://example.com:443/
+
 ## --no-guess-scheme
 
 Disables libcurl's scheme guessing feature. URLs that do not contain a scheme
 are treated as invalid URLs.
+
+Example:
+
+    $ trurl example.com --no-guess-scheme
+    trurl note: Bad scheme [example.com]
 
 ## --punycode
 
 Uses the punycode version of the hostname, which is how International Domain
 Names are converted into plain ASCII. If the hostname is not using IDN, the
 regular ASCII name is used.
+
+Example:
+
+    $ trurl http://åäö/ --punycode
+    http://xn--4cab6c/
+
+## --qtrim [what]
+
+Trims data off a query.
+
+*what* is specified as a full name of a name/value pair, or as a word prefix
+(using a single trailing asterisk (`*`)) which makes trurl remove the tuples
+from the query string that match the instruction.
+
+To match a literal trailing asterisk instead of using a wildcard, escape it
+with a backslash in front of it. Like `\\*`.
 
 ## --query-separator [what]
 
@@ -228,6 +275,11 @@ used for this purpose. If your URL uses something other than the default
 letter, setting the right one makes sure trurl can do its query operations
 properly.
 
+Example:
+
+    $ trurl "https://curl.se?b=name:a=age" --sort-query --query-separator ":"
+    https://curl.se/?a=age:b=name
+
 ## --quiet
 
 Suppress (some) notes and warnings.
@@ -236,6 +288,11 @@ Suppress (some) notes and warnings.
 
 Redirect the URL to this new location. The redirection is performed on the
 base URL, so, if no base URL is specified, no redirection is performed.
+
+Example:
+
+    $ trurl --url https://curl.se/we/are.html --redirect ../here.html
+    https://curl.se/here.html
 
 ## --replace [data]
 
@@ -281,14 +338,16 @@ otherwise only had their query pairs in different orders.
 
 ## --trim [component]=[what]
 
+Deprecated: use **--qtrim**.
+
 Trims data off a component. Currently this can only trim a query component.
 
 *what* is specified as a full word or as a word prefix (using a single
 trailing asterisk (`*`)) which makes trurl remove the tuples from the query
 string that match the instruction.
 
-To match a literal trailing asterisk instead of using a wildcard, escape it with
-a backslash in front of it. Like `\\*`.
+To match a literal trailing asterisk instead of using a wildcard, escape it
+with a backslash in front of it. Like `\\*`.
 
 ## --url [URL]
 
@@ -315,6 +374,259 @@ Show version information and exit.
 
 When a URL is provided, return error immediately if it does not parse as a
 valid URL. In normal cases, trurl can forgive a bad URL input.
+
+# URL COMPONENTS
+
+## scheme
+
+This is the leading character sequence of a URL, excluding the "://"
+separator. It cannot be specified URL encoded.
+
+A URL cannot exist without a scheme, but unless **--no-guess-scheme** is used
+trurl guesses what scheme that was intended if none was provided.
+
+Examples:
+
+    $ trurl https://odd/ -g '{scheme}'
+    https
+
+    $ trurl odd -g '{scheme}'
+    http
+
+    $ trurl odd -g '{scheme}' --no-guess-scheme
+    trurl note: Bad scheme [odd]
+
+## user
+
+After the scheme separator, there can be a username provided. If it ends with
+a colon (`:`), there is a password provided. If it ends with an at character
+(`@`) there is no password provided in the URL.
+
+Example:
+
+    $ trurl https://user%3a%40:secret@odd/ -g '{user}'
+    user:@
+
+## password
+
+If the password ends with a semicolon (`;`) there is an options field
+following. This field is only accepted by trurl for URLs using the IMAP
+scheme.
+
+Example:
+
+    $ trurl https://user:secr%65t@odd/ -g '{password}'
+    secret
+
+## options
+
+This field can only end with an at character (`@`) that separates the options
+from the hostname.
+
+    $ trurl 'imap://user:pwd;giraffe@odd' -g '{options}'
+    giraffe
+
+If the scheme is not IMAP, the `giraffe` part is instead considered part of
+the password:
+
+    $ trurl 'sftp://user:pwd;giraffe@odd' -g '{password}'
+    pwd;giraffe
+
+We strongly advice users to %-encode `;`, `:` and `@` in URLs of course to
+reduce the risk for confusions.
+
+## host
+
+The host component is the hostname or a numerical IP address. If a hostname is
+provided, it can be an International Domain Name non-ASCII characters. A
+hostname can be provided URL encoded.
+
+trurl provides options for working with the IDN hostnames either as IDN or in
+its punycode version.
+
+Example, convert an IDN name to punycode in the output:
+
+    $ trurl http://åäö/ --punycode
+    http://xn--4cab6c/
+
+Or the reverse, convert a punycode hostname into its IDN version:
+
+    $ trurl http://xn--4cab6c/ --as-idn
+    http://åäö/
+
+If the URL's hostname starts with an open bracket (`[`) it is a numerical IPv6
+address that also must end with a closing bracket (`]`). trurl normalizes IPv6
+addreses.
+
+Example:
+
+    $ trurl 'http://[2001:9b1:0:0:0:0:7b97:364b]/'
+    http://[2001:9b1::7b97:364b]/
+
+A numerical IPV4 address can be specified using one, two, three or four
+numbers separated with dots and they can use decimal, octal or hexadecimal.
+trurl normalizes provided addresses and uses four dotted decimal numbers in
+its output.
+
+Examples:
+
+    $ trurl http://646464646/
+    http://38.136.68.134/
+
+    $ trurl http://246.646/
+    http://246.0.2.134/
+
+    $ trurl http://246.46.646/
+    http://246.46.2.134/
+
+    $ trurl http://0x14.0xb3022/
+    http://20.11.48.34/
+
+## zoneid
+
+If the provided host is an IPv6 address, it might contain a specific zoneid. A
+number or a network interface name normally.
+
+Example:
+
+    $ trurl 'http://[2001:9b1::f358:1ba4:7b97:364b%enp3s0]/' -g '{zoneid}'
+    enp3s0
+
+## port
+
+If the host ends with a colon (`:`) then a port number follows. It is a 16 bit
+decimal number that may not be URL encoded.
+
+trurl knows the default port number for many URL schemes so it can show port
+numbers for a URL even if none was explicitly used in the URL. With
+**--default-port** it can add the default port to a URL even when not provide.
+
+Example:
+
+    $ trurl http:/a --default-port
+    http://a:80/
+
+Similarly, trurl normally hides the port number if the given number is the
+default.
+
+Example:
+
+    $ trurl http:/a:80
+    http://a/
+
+But a user can make trurl keep the port even if it is the default, with
+**--keep-port**.
+
+Example:
+
+    $ trurl http:/a:80 --keep-port
+    http://a:80/
+
+## path
+
+A URL path is assumed to always start with and contain at least a slash (`/`),
+even if none is actually provided in the URL.
+
+Example:
+
+    $ trurl http://xn--4cab6c -g '[path]'
+    /
+
+When setting the path, trurl will inject a leading slash if none is provided:
+
+    $ trurl http://hello -s path="pony"
+    http://hello/pony
+
+    $ trurl http://hello -s path="/pony"
+    http://hello/pony
+
+If the input path contains dotdot or dot-slash sequences, they are normalized
+away.
+
+Example:
+
+    $ trurl http://hej/one/../two/../three/./four
+    http://hej/three/four
+
+You can append a new segment to an existing path with **--append** like this:
+
+    $ trurl http://twelve/three?hello --append path=four
+    http://twelve/three/four?hello
+
+## query
+
+The query part does not include the leading question mark (`?`) separator when
+extracted with trurl.
+
+Example:
+
+    $ trurl http://horse?elephant -g '{query}'
+    elephant
+
+Example, if you set the query with a leading question mark:
+
+    $ trurl http://horse?elephant -s "query=?elephant"
+    http://horse/?%3felephant
+
+Query parts are often made up of a series of name=value pairs separated with
+ampersands (`&`), and trurl offers several ways to work with such.
+
+Append a new name value pair to a URL with **--append**:
+
+    $ trurl http://host?name=hello --append query=search=life
+    http://host/?name=hello&search=life
+
+You cam **--replace** the value of a specific existing name among the pairs:
+
+    $ trurl 'http://alpha?one=real&two=fake' --replace two=alsoreal
+    http://alpha/?one=real&two=alsoreal
+
+If the specific name you want to replace perhaps does not exist in the URL,
+you can opt to replace *or* append the pair:
+
+    $ trurl 'http://alpha?one=real&two=fake' --replace-append three=alsoreal
+    http://alpha/?one=real&two=fake&three=alsoreal
+
+In order to perhaps compare two URLs using query name value pairs, sorting
+them first at least increases the chances of it working:
+
+    $ trurl "http://alpha/?one=real&two=fake&three=alsoreal" --sort-query
+    http://alpha/?one=real&three=alsoreal&two=fake
+
+Remove name/value pairs from the URL by specifying exact name or wildcard
+pattern with **--qtrim**:
+
+    $ trurl 'https://example.com?a12=hej&a23=moo&b12=foo' --qtrim a*'
+    https://example.com/?b12=foo
+
+## fragment
+
+The fragment part does not include the leading hash sign (`#`) separator when
+extracted with trurl.
+
+Example:
+
+    $ trurl http://horse#elephant -g '{fragment}'
+    elephant
+
+Example, if you set the fragment with a leading hash sign:
+
+    $ trurl "http://horse#elephant" -s "fragment=#zebra"
+    http://horse/#%23zebra
+
+The fragment part of a URL is for local purposes only. The data in there is
+never actually sent over the network when a URL is used for transfers.
+
+## url
+
+trurl supports **url** as a named component for **--get** to allow for more
+powerful outputs, but of course it is not actually a "component"; it is the
+full URL.
+
+Example:
+
+    $ trurl ftps://example.com:2021/p%61th -g '{url}'
+    ftps://example.com:2021/path
 
 # JSON output format
 
@@ -353,8 +665,8 @@ with a bracket (**[**) - and no other hostnames can contain such a symbol. If
 *--punycode* is used, the punycode version of the host is outputted instead.
 
 ## parts.port
-The provided port number as a string. If the port number was not provided in the
-URL, but the scheme is a known one, and *--default-port* is in use, the
+The provided port number as a string. If the port number was not provided in
+the URL, but the scheme is a known one, and *--default-port* is in use, the
 default port for that scheme is provided here.
 
 ## parts.path
@@ -482,7 +794,7 @@ $ trurl "https://fake.host/search?q=answers&user=me#frag" --json
 ## Remove tracking tuples from query
 
 ~~~
-$ trurl "https://curl.se?search=hey&utm_source=tracker" --trim query="utm_*"
+$ trurl "https://curl.se?search=hey&utm_source=tracker" --qtrim "utm_*"
 https://curl.se/?search=hey
 ~~~
 
@@ -503,7 +815,7 @@ https://example.com?a=c&b=a&c=b
 ## Work with a query that uses a semicolon separator
 
 ~~~
-$ trurl "https://curl.se?search=fool;page=5" --trim query="search" --query-separator ";"
+$ trurl "https://curl.se?search=fool;page=5" --qtrim "search" --query-separator ";"
 https://curl.se?page=5
 ~~~
 
@@ -557,7 +869,7 @@ Could not output a valid URL
 
 ## 8
 
-A problem with --trim
+A problem with --qtrim
 
 ## 9
 
