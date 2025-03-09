@@ -1,3 +1,6 @@
+
+# [![trurl logo](https://curl.se/logo/trurl-logo.svg)](https://curl.se/trurl)
+
 # trurl
 
 Command line tool for URL parsing and manipulation
@@ -6,7 +9,7 @@ Command line tool for URL parsing and manipulation
 
 ## Examples
 
-**Replace the host name of a URL:**
+**Replace the hostname of a URL:**
 
 ```text
 $ trurl --url https://curl.se --set host=example.com
@@ -90,7 +93,7 @@ $ trurl "https://fake.host/hello#frag" --set user=::moo:: --json
 **Remove tracking tuples from query:**
 
 ```text
-$ trurl "https://curl.se?search=hey&utm_source=tracker" --trim query="utm_*"
+$ trurl "https://curl.se?search=hey&utm_source=tracker" --qtrim "utm_*"
 https://curl.se/?search=hey
 ```
 
@@ -111,7 +114,7 @@ https://example.com?a=c&b=a&c=b
 **Work with a query that uses a semicolon separator:**
 
 ```text
-$ trurl "https://curl.se?search=fool;page=5" --trim query="search" --query-separator ";"
+$ trurl "https://curl.se?search=fool;page=5" --qtrim "search" --query-separator ";"
 https://curl.se?page=5
 ```
 
@@ -126,7 +129,7 @@ https://curl.se/this%20has%20space/index.html
 
 ### Linux
 
-It's quite easy to compile the C source with GCC:
+It is quite easy to compile the C source with GCC:
 
 ```text
 $ make
@@ -159,3 +162,20 @@ if someone wanted to.
 
 trurl builds with libcurl older than 7.81.0 but will then not work as
 good. For all the documented goodness, use a more modern libcurl.
+
+### trurl / libcurl Compatibility
+
+| trurl Feature   |  Minimum libcurl Version |
+|-----------------|--------------------------|
+| imap-options    |   7.30.0                 |
+| normalize-ipv   |   7.77.0                 | 
+| white-space     |   7.78.0                 |
+| url-strerror    |   7.80.0                 |
+| zone-id         |   7.81.0                 |
+| punycode        |   7.88.0                 |
+| punycode2idn    |   8.3.0                  |
+| no-guess-scheme |   8.9.0                  |
+
+For more details on how trurl will behave if these features are missing see [URL Quirks](https://github.com/curl/trurl/blob/master/URL-QUIRKS.md).
+To see the features your version of trurl supports as well as the version of libcurl it is built with, run the following command:  `trurl --version`
+
