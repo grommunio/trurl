@@ -1,3 +1,9 @@
+trurl (0.16-1~bpo12+1) bookworm-backports; urgency=medium
+
+  * Rebuild for bookworm-backports.
+
+ -- Carlos Henrique Lima Melara <charlesmelara@riseup.net>  Sun, 09 Mar 2025 12:27:24 -0300
+
 trurl (0.16-1) unstable; urgency=medium
 
   * New upstream version 0.16
