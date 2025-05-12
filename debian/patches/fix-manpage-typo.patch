@@ -1,0 +1,37 @@
+From: Carlos Henrique Lima Melara <charlesmelara@riseup.net>
+Date: Mon, 12 May 2025 17:18:31 -0300
+Subject: fix manpage typo
+
+Forwarded: https://github.com/curl/trurl/pull/391
+Last-Update: 2025-05-12
+---
+ trurl.1  | 2 +-
+ trurl.md | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/trurl.1 b/trurl.1
+index b453e9b..9f4d9f7 100644
+--- a/trurl.1
++++ b/trurl.1
+@@ -407,7 +407,7 @@ http://åäö/
+ 
+ If the URL\(aqs hostname starts with an open bracket (\fI[\fP) it is a numerical IPv6
+ address that also must end with a closing bracket (\fI]\fP). trurl normalizes IPv6
+-addreses.
++addresses.
+ 
+ Example:
+ 
+diff --git a/trurl.md b/trurl.md
+index f47c7bb..6e8fca9 100644
+--- a/trurl.md
++++ b/trurl.md
+@@ -456,7 +456,7 @@ Or the reverse, convert a punycode hostname into its IDN version:
+ 
+ If the URL's hostname starts with an open bracket (`[`) it is a numerical IPv6
+ address that also must end with a closing bracket (`]`). trurl normalizes IPv6
+-addreses.
++addresses.
+ 
+ Example:
+ 
