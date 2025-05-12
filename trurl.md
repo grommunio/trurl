@@ -3,7 +3,7 @@ c: Copyright (C) Daniel Stenberg, <daniel.se>, et al.
 SPDX-License-Identifier: curl
 Title: trurl
 Section: 1
-Source: trurl 0.16
+Source: trurl 0.16.1
 See-also:
   - curl (1)
   - wcurl (1)
@@ -305,7 +305,7 @@ queries trurl ignores that item.
 trurl URL encodes both sides of the `=` character in the given input data
 argument.
 
-## --replace--append [data]
+## --replace-append [data]
 
 Works the same as *--replace*, but trurl appends a missing query string if
 it is not in the query list already.
