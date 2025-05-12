@@ -1,3 +1,14 @@
+trurl (0.16.1-1) unstable; urgency=medium
+
+  * New upstream version 0.16.1.
+  * debian/control: bump Standards-Version to 4.7.2, no changes needed.
+  * debian/copyright: update packaging copyright years.
+  * debian/patches/fix-manpage-typo.patch: add new patch.
+  * debian/watch: point to curl website which has trurl official signed
+    release.
+
+ -- Carlos Henrique Lima Melara <charlesmelara@riseup.net>  Mon, 12 May 2025 17:41:39 -0300
+
 trurl (0.16-1) unstable; urgency=medium
 
   * New upstream version 0.16
