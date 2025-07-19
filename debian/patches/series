@@ -1,1 +1,2 @@
 fix-manpage-typo.patch
+fix-tests-for-newer-libcurl.patch
