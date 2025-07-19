@@ -1,3 +1,10 @@
+trurl (0.16.1-2) unstable; urgency=medium
+
+  * debian/patches/fix-tests-for-newer-libcurl.patch: add new patch
+    from upstream so tests work with libcurl 8.15 and newer too.
+
+ -- Carlos Henrique Lima Melara <charlesmelara@riseup.net>  Sat, 19 Jul 2025 13:47:40 +0200
+
 trurl (0.16.1-1) unstable; urgency=medium
 
   * New upstream version 0.16.1.
