@@ -27,9 +27,9 @@ Group:          Productivity/Networking/Web/Utilities
 #Git-Clone:     https://github.com/curl/trurl.git
 URL:            https://curl.se/trurl
 Source:         %{name}_%{version}.orig.tar.gz
-Patch0:         debian/patches/fix-manpage-typo.patch
+Patch0:         fix-manpage-typo.patch
 # PATCH-FIX-UPSTREAM exclude tests with uppercase
-Patch1:         debian/patches/fix-tests-for-newer-libcurl.patch
+Patch1:         fix-tests-for-newer-libcurl.patch
 BuildRequires:  pkgconfig
 BuildRequires:  python3
 BuildRequires:  pkgconfig(libcurl) >= 7.62.0
