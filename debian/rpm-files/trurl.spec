@@ -31,8 +31,7 @@ Patch0:         fix-manpage-typo.patch
 # PATCH-FIX-UPSTREAM exclude tests with uppercase
 Patch1:         fix-tests-for-newer-libcurl.patch
 BuildRequires:  pkgconfig
-BuildRequires:  python3
-BuildRequires:  (python3-dataclasses or python3)
+BuildRequires:  pkgconfig(python3) >= 3.12
 BuildRequires:  pkgconfig(libcurl) >= 7.62.0
 
 %description
