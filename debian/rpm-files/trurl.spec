@@ -32,7 +32,7 @@ Patch0:         fix-manpage-typo.patch
 Patch1:         fix-tests-for-newer-libcurl.patch
 BuildRequires:  pkgconfig
 BuildRequires:  python3
-BuildRequires:  python3-dataclasses|python3
+BuildRequires:  (python3-dataclasses or python3)
 BuildRequires:  pkgconfig(libcurl) >= 7.62.0
 
 %description
