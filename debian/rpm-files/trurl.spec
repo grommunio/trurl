@@ -20,7 +20,7 @@
 
 Name:           trurl
 Version:        0.16.1
-Release:        2
+Release:        1
 Summary:        Command line tool for URL parsing and manipulation
 License:        curl
 Group:          Productivity/Networking/Web/Utilities
