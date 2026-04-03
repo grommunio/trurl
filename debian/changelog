@@ -1,5 +1,5 @@
-trurl (0.16.1-2) unstable; urgency=medium
-
+trurl (0.16.1-1~0grommunio0) unstable; urgency=medium
+  * Back port to grommunio for RPM and Debian 12
   * debian/patches/fix-tests-for-newer-libcurl.patch: add new patch
     from upstream so tests work with libcurl 8.15 and newer too.
 
