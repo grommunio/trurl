@@ -5,6 +5,9 @@
 
 Command line tool for URL parsing and manipulation
 
+***This version has been ported to the Grommunio software stack to support
+Debconf packaging and setup scripting for Grommunio RPMs and older Debs***
+
 [Video presentation](https://youtu.be/oDL7DVszr2w)
 
 ## Examples
