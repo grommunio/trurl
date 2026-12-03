@@ -30,6 +30,7 @@ Source:         %{name}_%{version}.orig.tar.gz
 Patch0:         fix-manpage-typo.patch
 # PATCH-FIX-UPSTREAM exclude tests with uppercase
 Patch1:         fix-tests-for-newer-libcurl.patch
+Patch2:         grommunio-readme-notice.patch
 BuildRequires:  pkgconfig
 #BuildRequires:  (python312 or python3)
 #BuildRequires:  python3-dataclasses
