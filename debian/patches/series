@@ -1,3 +1,4 @@
 fix-manpage-typo.patch
 fix-tests-for-newer-libcurl.patch
 grommunio-readme-notice.patch
+fix-const-correctness.patch
