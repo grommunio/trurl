@@ -67,7 +67,7 @@ install -Dm 0644 completions/_trurl.zsh %{buildroot}%{_datadir}/zsh/site-functio
 %license COPYING
 %doc README.md RELEASE-NOTES
 %{_bindir}/trurl
-%{_mandir}/man1/trurl.1%{?ext_man}
+%{_mandir}/man1/trurl.1*
 
 %files zsh-completion
 %dir %{_datadir}/zsh
